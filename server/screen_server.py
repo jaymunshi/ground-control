@@ -278,6 +278,19 @@ def screen_find(what: str) -> str:
     return json.dumps({"n": None, "why": obj.get("why") or reply[:200]})
 
 
+REFUSED_CLICK_WORDS = ("checkout", "check out", "place order", "place your order", "pay now", "pay $", "buy now",
+                       "submit order", "confirm order", "complete order", "complete purchase", "send", "delete",
+                       "remove account", "payment method", "add card", "change address", "add tip", "tip amount")
+
+
+def _refused_click(name: str) -> str | None:
+    low = name.lower()
+    for w in REFUSED_CLICK_WORDS:
+        if re.search(r"(?<![a-z])" + re.escape(w) + r"(?![a-z])", low):
+            return f"REFUSED: '{name}' looks like ordering, paying, sending or deleting; the user does that themselves"
+    return None
+
+
 def _target(n: int | None, expect_name: str | None) -> tuple[dict | None, str | None]:
     """Re-read the screen and check element n still is what the caller saw, so a stale list never misclicks."""
     if n is None:
@@ -286,6 +299,9 @@ def _target(n: int | None, expect_name: str | None) -> tuple[dict | None, str | 
     if not 0 <= n < len(elements):
         return None, f"no element [{n}] now ({len(elements)} elements); call screen_look again"
     el = elements[n]
+    refused = _refused_click(el["name"])
+    if refused:
+        return None, refused
     if expect_name is not None and expect_name.strip() != el["name"]:
         return None, f"element [{n}] is now '{el['name']}', not '{expect_name}'; call screen_look again"
     return el, None
@@ -317,6 +333,26 @@ def _open_app(app: str) -> str:
     time.sleep(1.0)
     pyautogui.press("enter")
     return f"open_app {app} (via Start search)"
+
+
+TYPEABLE = {"Edit", "Document", "ComboBox"}
+
+
+def _focused_type() -> str:
+    """Control type of the element with keyboard focus ('' if unknown)."""
+    try:
+        from pywinauto.uia_defines import IUIA
+        el = IUIA().iuia.GetFocusedElement()
+        return {50004: "Edit", 50030: "Document", 50003: "ComboBox"}.get(el.CurrentControlType, str(el.CurrentControlType))
+    except Exception:  # UIA unavailable: treat as unknown
+        return ""
+
+
+def _window_title() -> str:
+    try:
+        return Desktop(backend="uia").window(active_only=True).wrapper_object().window_text()
+    except Exception:  # no foreground window
+        return ""
 
 
 def _browse(url: str) -> str:
@@ -352,10 +388,12 @@ def screen_act(action: str, n: int | None = None, expect_name: str | None = None
     if action in ("click", "double_click"):
         el, err = _target(n, expect_name)
         if err:
-            return f"NOT DONE: {err}"
+            return err if err.startswith("REFUSED") else f"NOT DONE: {err}"
         cx, cy = (el["rect"][0] + el["rect"][2]) // 2, (el["rect"][1] + el["rect"][3]) // 2
         (pyautogui.click if action == "click" else pyautogui.doubleClick)(cx, cy)
         done = f"{action} [{n}] {el['type']} '{el['name']}'"
+    elif action in ("click_xy", "drag") and any(w in _window_title().lower() for w in ("checkout", "payment")):
+        return "REFUSED: blind clicks are off on checkout or payment pages; the user finishes those"
     elif action == "click_xy":
         if x is None or y is None or not (0 <= x <= 1 and 0 <= y <= 1):
             return "NOT DONE: click_xy needs x and y between 0 and 1"
@@ -365,6 +403,10 @@ def screen_act(action: str, n: int | None = None, expect_name: str | None = None
     elif action == "type":
         if not text or len(text) > MAX_TYPE_CHARS:
             return f"NOT DONE: type needs text of 1-{MAX_TYPE_CHARS} chars"
+        focus = _focused_type()
+        if focus not in TYPEABLE:
+            return (f"NOT DONE: no text field has focus (focus is on a {focus or 'nothing'}); click the field "
+                    "first, or use browse with a search URL")
         pyautogui.write(text, interval=0.01)
         done = f"typed {len(text)} chars"
     elif action == "key":

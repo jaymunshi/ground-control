@@ -6,9 +6,17 @@ Eyes and hands on your Windows desktop for Claude, with a **local** vision model
 
 | Tool | What it does |
 |---|---|
-| `screen_look` | Foreground window title and its UI elements, numbered (Windows UI Automation, ~0.2 s, no model call). `describe: true` adds a short description from the local model. |
+| `screen_look` | Foreground window title and its UI elements, numbered (Windows UI Automation, ~0.2 s, no model call). `contains` filters the list. `describe: true` adds a short description from the local model. |
+| `screen_text` | The page or document text of the foreground window (UI Automation, ~0.4 s). `contains` keeps only matching lines plus the lines after them: good for prices, ingredients and labels. |
 | `screen_find` | "Which element is the Save button?" answered by the local model from a screenshot with numbered boxes. |
-| `screen_act` | One action: click or double-click an element (checked against its expected name first, so a stale list never misclicks), click at a point, type, a key combo, scroll, open an app, wait. Returns the new element list. Closing windows, delete and lock/run keys are refused. |
+| `screen_act` | One action: click or double-click an element (checked against its expected name first, so a stale list never misclicks), click at a point, drag, type, a key combo, scroll, open an app, browse to a URL in one reused Edge window, wait. Returns the new element list. |
+
+## Safety
+
+- **No buying.** Clicks on checkout, place order, pay, buy now, add tip, payment method, change address and similar are refused, and blind clicks are refused on checkout or payment pages. The agent fills a cart; you place the order.
+- **No destructive keys.** Closing windows, delete, lock, run and similar combos are refused.
+- **`type` needs a focused text field**, so text never lands on a page by accident.
+- **Work screen lock.** Set `LOCAL_SCREEN_MONITOR=2` (for example) and the plugin reads and acts only on that monitor; anything on another screen is neither read nor touched, and new windows open there.
 
 Claude Code asks before each tool call unless you allow it. Moving the mouse into a screen corner aborts an action.
 
@@ -21,7 +29,7 @@ Claude Code asks before each tool call unless you allow it. Moving the mouse int
      -ngl 99 -fa on -c 32768 --jinja --image-max-tokens 1024 --port 8090
    ```
 2. Python 3.11+ with `pip install -r server/requirements.txt`.
-3. Set `LOCAL_SCREEN_PYTHON` to that Python and, if not on port 8090, `LOCAL_SCREEN_URL`.
+3. Set `LOCAL_SCREEN_PYTHON` to that Python and, if not on port 8090, `LOCAL_SCREEN_URL`. Optionally set `LOCAL_SCREEN_MONITOR` to keep the agent on one screen.
 4. `claude --plugin-dir <this folder>`
 
 Windows only. `screen_look` and `screen_act` work without the model; `screen_find` and `describe` need it.
