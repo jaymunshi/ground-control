@@ -1,4 +1,4 @@
-"""local-screen: MCP server that gives Claude eyes and hands on this Windows PC, with a LOCAL vision model.
+"""Ground Control: MCP server that gives Claude eyes and hands on this Windows PC, with a LOCAL vision model.
 
 Claude plans; this server reads the screen and acts. Screenshots never leave the machine: they go only to a
 local llama-server (Muse Glimmer 1.5 or any OpenAI-compatible vision model). Claude receives text.
@@ -47,7 +47,7 @@ CLICKABLE = {"Button", "MenuItem", "ListItem", "TabItem", "Hyperlink", "CheckBox
 pyautogui.FAILSAFE = True  # mouse into a screen corner aborts an action
 
 mcp = MCPServer(
-    name="local-screen",
+    name="ground-control",
     instructions=(
         "Eyes and hands on the user's Windows desktop. Screenshots stay on this PC and are read by a local "
         "vision model; you get text. Start with screen_look. Act on elements by number with screen_act, passing "

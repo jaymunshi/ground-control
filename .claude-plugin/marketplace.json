@@ -1,9 +1,9 @@
 {
-  "name": "local-screen",
+  "name": "ground-control",
   "owner": { "name": "jaymunshi" },
   "plugins": [
     {
-      "name": "local-screen",
+      "name": "ground-control",
       "source": "./",
       "description": "Eyes and hands on your Windows desktop for Claude, with a local vision model: screenshots never leave the PC."
     }

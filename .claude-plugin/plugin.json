@@ -1,5 +1,5 @@
 {
-  "name": "local-screen",
+  "name": "ground-control",
   "version": "0.1.0",
   "description": "Eyes and hands on your Windows desktop for Claude, with a local vision model: screenshots never leave the PC.",
   "author": {
@@ -7,5 +7,5 @@
     "url": "https://github.com/jaymunshi"
   },
   "license": "MIT",
-  "repository": "https://github.com/jaymunshi/local-screen"
+  "repository": "https://github.com/jaymunshi/ground-control"
 }

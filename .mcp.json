@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "local-screen": {
+    "ground-control": {
       "command": "${LOCAL_SCREEN_PYTHON:-python}",
       "args": ["${CLAUDE_PLUGIN_ROOT}/server/screen_server.py"],
       "env": {

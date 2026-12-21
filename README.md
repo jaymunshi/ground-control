@@ -1,4 +1,6 @@
-# local-screen
+# Ground Control
+
+**Skydive goes to the cloud. This stays on your laptop.**
 
 Eyes and hands on your Windows desktop for Claude, with a **local** vision model. Claude plans; this plugin reads the screen and acts. Screenshots never leave your PC: they go only to a vision model on your own machine (tested with Meta's Muse Glimmer 1.5 on llama.cpp). Claude receives text.
 
@@ -41,7 +43,8 @@ Windows only. `screen_look` and `screen_act` work without the model; `screen_fin
 ## Install
 
 ```
-/plugin install local-screen --marketplace jaymunshi/local-screen
+/plugin marketplace add jaymunshi/ground-control
+/plugin install ground-control@ground-control
 ```
 
 Then set `LOCAL_SCREEN_PYTHON` (and `LOCAL_SCREEN_URL` if needed) as in Setup, and restart Claude Code.
