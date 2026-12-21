@@ -28,8 +28,12 @@ Claude Code asks before each tool call unless you allow it. Moving the mouse int
      -md dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf --spec-type draft-dflash --spec-draft-n-max 6 ^
      -ngl 99 -fa on -c 32768 --jinja --image-max-tokens 1024 --port 8090
    ```
-2. Python 3.11+ with `pip install -r server/requirements.txt`.
-3. Set `LOCAL_SCREEN_PYTHON` to that Python and, if not on port 8090, `LOCAL_SCREEN_URL`. Optionally set `LOCAL_SCREEN_MONITOR` to keep the agent on one screen.
+2. Python 3.11+, then from this folder:
+   ```
+   powershell -ExecutionPolicy Bypass -File setup.ps1 -Monitor 2
+   ```
+   This creates `.venv`, installs `server/requirements.txt`, sets `LOCAL_SCREEN_PYTHON` (and `LOCAL_SCREEN_MONITOR` if given) and checks the vision server. Leave out `-Monitor` to work on whichever screen has focus.
+3. If the vision server is not on port 8090, set `LOCAL_SCREEN_URL`.
 4. `claude --plugin-dir <this folder>`
 
 Windows only. `screen_look` and `screen_act` work without the model; `screen_find` and `describe` need it.
