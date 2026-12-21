@@ -1,0 +1,11 @@
+{
+  "name": "local-screen",
+  "owner": { "name": "jaymunshi" },
+  "plugins": [
+    {
+      "name": "local-screen",
+      "source": "./",
+      "description": "Eyes and hands on your Windows desktop for Claude, with a local vision model: screenshots never leave the PC."
+    }
+  ]
+}

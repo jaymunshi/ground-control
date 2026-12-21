@@ -1,0 +1,219 @@
+"""local-screen: MCP server that gives Claude eyes and hands on this Windows PC, with a LOCAL vision model.
+
+Claude plans; this server reads the screen and acts. Screenshots never leave the machine: they go only to a
+local llama-server (Muse Glimmer 1.5 or any OpenAI-compatible vision model). Claude receives text.
+
+Tools
+  screen_look  - foreground window title + numbered UI Automation elements (no model call, ~0.2 s);
+                 describe=true adds a short local-model description of the screenshot.
+  screen_find  - "which element is <what>?" answered by the local model from the marked screenshot.
+  screen_act   - click / double_click an element (checked against its expected name first), click_xy, type,
+                 key, scroll, open_app, wait. Returns the new element list. Risky keys are refused.
+
+Bounded: HTTP timeout, element cap, text cap, wait cap. Env: LOCAL_SCREEN_URL (default http://127.0.0.1:8090).
+"""
+from __future__ import annotations
+
+import base64
+import io
+import json
+import os
+import re
+import time
+
+import mss
+import pyautogui
+import requests
+from mcp.server.mcpserver import MCPServer
+from mcp.types import ToolAnnotations
+from PIL import Image, ImageDraw
+from pywinauto import Desktop
+
+URL = os.environ.get("LOCAL_SCREEN_URL", "http://127.0.0.1:8090").rstrip("/") + "/v1/chat/completions"
+HTTP_TIMEOUT = 180
+MAX_ELEMENTS = 120
+SHOT_WIDTH = 1024
+MAX_TYPE_CHARS = 1000
+MAX_WAIT_S = 10
+REFUSED_KEYS = {"alt+f4", "ctrl+w", "ctrl+q", "win+l", "win+r", "delete", "shift+delete", "ctrl+shift+delete",
+                "ctrl+alt+delete", "win+x"}
+CLICKABLE = {"Button", "MenuItem", "ListItem", "TabItem", "Hyperlink", "CheckBox", "RadioButton",
+             "ComboBox", "Edit", "TreeItem", "SplitButton", "Document", "DataItem", "Text", "Image"}
+
+pyautogui.FAILSAFE = True  # mouse into a screen corner aborts an action
+
+mcp = MCPServer(
+    name="local-screen",
+    instructions=(
+        "Eyes and hands on the user's Windows desktop. Screenshots stay on this PC and are read by a local "
+        "vision model; you get text. Start with screen_look. Act on elements by number with screen_act, passing "
+        "expect_name from the latest list. One action per call; read the returned list before the next. "
+        "Never close, delete, send, buy or submit anything the user did not ask for. Closing windows and "
+        "lock/run keys are refused: ask the user to do those."),
+)
+
+
+def _elements() -> tuple[list[dict], str]:
+    try:
+        root = Desktop(backend="uia").window(active_only=True).wrapper_object()
+    except Exception as exc:  # no foreground window, e.g. the bare desktop
+        return [], f"(no foreground window: {type(exc).__name__})"
+    out = []
+    for el in root.descendants():
+        if len(out) >= MAX_ELEMENTS:
+            break
+        info = el.element_info
+        ctype = info.control_type or ""
+        name = (info.name or "").strip()
+        if ctype not in CLICKABLE or not (name or ctype == "Edit"):
+            continue
+        r = info.rectangle
+        if r.width() <= 2 or r.height() <= 2 or not info.visible:
+            continue
+        out.append({"type": ctype, "name": name[:60], "rect": (r.left, r.top, r.right, r.bottom)})
+    return out, root.window_text()
+
+
+def _listing(elements: list[dict], title: str) -> str:
+    rows = "\n".join(f"[{i}] {e['type']}: {e['name']}" for i, e in enumerate(elements)) or "(no elements)"
+    return f"Window: {title}\nElements ({len(elements)}):\n{rows}"
+
+
+def _shot(elements: list[dict]) -> tuple[str, dict]:
+    with mss.mss() as sct:
+        mon = sct.monitors[1]
+        raw = sct.grab(mon)
+    img = Image.frombytes("RGB", raw.size, raw.rgb)
+    d = ImageDraw.Draw(img)
+    for i, e in enumerate(elements):
+        x0, y0, x1, y1 = (e["rect"][0] - mon["left"], e["rect"][1] - mon["top"],
+                          e["rect"][2] - mon["left"], e["rect"][3] - mon["top"])
+        d.rectangle((x0, y0, x1, y1), outline=(255, 0, 0), width=2)
+        d.rectangle((x0, y0, x0 + 22, y0 + 14), fill=(255, 0, 0))
+        d.text((x0 + 2, y0), str(i), fill=(255, 255, 255))
+    img = img.resize((SHOT_WIDTH, int(img.height * SHOT_WIDTH / img.width)))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=80)
+    return base64.b64encode(buf.getvalue()).decode(), mon
+
+
+def _ask_local(question: str, elements: list[dict], title: str, max_tokens: int = 400) -> str:
+    shot, _ = _shot(elements)
+    body = {
+        "messages": [{"role": "user", "content": [
+            {"type": "text", "text": f"{_listing(elements, title)}\n\n{question}"},
+            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{shot}"}}]}],
+        "temperature": 0.2, "max_tokens": max_tokens,
+        "chat_template_kwargs": {"reasoning_effort": "low"},
+    }
+    resp = requests.post(URL, json=body, timeout=HTTP_TIMEOUT)
+    resp.raise_for_status()
+    content = resp.json()["choices"][0]["message"].get("content") or ""
+    return re.sub(r"<think>.*?</think>", "", content, flags=re.S).strip()
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
+def screen_look(describe: bool = False) -> str:
+    """List the foreground window's UI elements, numbered. describe=true also asks the local vision model for a
+    short description of what is on screen (slower, ~10-30 s; the screenshot stays local)."""
+    elements, title = _elements()
+    text = _listing(elements, title)
+    if describe:
+        text += "\n\nLocal model's view:\n" + _ask_local(
+            "Describe what is on this screen in at most 3 sentences: the app, what is open, anything that needs "
+            "attention (dialogs, errors).", elements, title, 300)
+    return text
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
+def screen_find(what: str) -> str:
+    """Ask the local vision model which numbered element matches `what` (e.g. "the Save button", "the search box").
+    Returns JSON {"n": <number or null>, "name": ..., "why": ...}. The screenshot stays local."""
+    elements, title = _elements()
+    reply = _ask_local(
+        f'Which numbered element is: {what}? Reply with JSON only: {{"n": <number or null>, "why": "<short>"}}. '
+        "Use null if none matches.", elements, title, 200)
+    m = re.search(r"\{.*\}", reply, flags=re.S)
+    try:
+        obj = json.loads(m.group(0)) if m else {}
+    except json.JSONDecodeError:
+        obj = {}
+    n = obj.get("n")
+    if isinstance(n, int) and 0 <= n < len(elements):
+        return json.dumps({"n": n, "name": elements[n]["name"], "type": elements[n]["type"], "why": obj.get("why")})
+    return json.dumps({"n": None, "why": obj.get("why") or reply[:200]})
+
+
+def _target(n: int | None, expect_name: str | None) -> tuple[dict | None, str | None]:
+    """Re-read the screen and check element n still is what the caller saw, so a stale list never misclicks."""
+    if n is None:
+        return None, "n is required"
+    elements, _ = _elements()
+    if not 0 <= n < len(elements):
+        return None, f"no element [{n}] now ({len(elements)} elements); call screen_look again"
+    el = elements[n]
+    if expect_name is not None and expect_name.strip() != el["name"]:
+        return None, f"element [{n}] is now '{el['name']}', not '{expect_name}'; call screen_look again"
+    return el, None
+
+
+@mcp.tool(annotations=ToolAnnotations(destructiveHint=True))
+def screen_act(action: str, n: int | None = None, expect_name: str | None = None, text: str | None = None,
+               keys: str | None = None, x: float | None = None, y: float | None = None, app: str | None = None,
+               dy: int | None = None, seconds: float | None = None) -> str:
+    """Do ONE action on the desktop, then return the new element list.
+    action: click | double_click (n + expect_name from the latest list) | click_xy (x, y as 0-1 fractions of the
+    screen) | type (text, max 1000 chars, into the focused field) | key (keys, e.g. "ctrl+l", "enter") |
+    scroll (dy, negative = down) | open_app (app, via Start search) | wait (seconds, max 10).
+    Closing windows, delete and lock/run keys are refused."""
+    if action in ("click", "double_click"):
+        el, err = _target(n, expect_name)
+        if err:
+            return f"NOT DONE: {err}"
+        cx, cy = (el["rect"][0] + el["rect"][2]) // 2, (el["rect"][1] + el["rect"][3]) // 2
+        (pyautogui.click if action == "click" else pyautogui.doubleClick)(cx, cy)
+        done = f"{action} [{n}] {el['type']} '{el['name']}'"
+    elif action == "click_xy":
+        if x is None or y is None or not (0 <= x <= 1 and 0 <= y <= 1):
+            return "NOT DONE: click_xy needs x and y between 0 and 1"
+        with mss.mss() as sct:
+            mon = sct.monitors[1]
+        pyautogui.click(int(mon["left"] + x * mon["width"]), int(mon["top"] + y * mon["height"]))
+        done = f"click_xy {x:.3f},{y:.3f}"
+    elif action == "type":
+        if not text or len(text) > MAX_TYPE_CHARS:
+            return f"NOT DONE: type needs text of 1-{MAX_TYPE_CHARS} chars"
+        pyautogui.write(text, interval=0.01)
+        done = f"typed {len(text)} chars"
+    elif action == "key":
+        combo = (keys or "").lower().replace(" ", "")
+        if not combo:
+            return "NOT DONE: key needs keys"
+        if combo in REFUSED_KEYS:
+            return f"REFUSED: {combo} closes, deletes or locks; ask the user to do it"
+        pyautogui.hotkey(*combo.split("+"))
+        done = f"key {combo}"
+    elif action == "scroll":
+        pyautogui.scroll(int(dy if dy is not None else -5) * 100)
+        done = f"scroll {dy}"
+    elif action == "open_app":
+        if not app:
+            return "NOT DONE: open_app needs app"
+        pyautogui.press("win")
+        time.sleep(0.8)
+        pyautogui.write(app, interval=0.02)
+        time.sleep(1.0)
+        pyautogui.press("enter")
+        done = f"open_app {app}"
+    elif action == "wait":
+        time.sleep(min(float(seconds or 1), MAX_WAIT_S))
+        done = "waited"
+    else:
+        return f"NOT DONE: unknown action {action!r}"
+    time.sleep(0.8 if action != "open_app" else 2.0)
+    elements, title = _elements()
+    return f"DONE: {done}\n\n{_listing(elements, title)}"
+
+
+if __name__ == "__main__":
+    mcp.run("stdio")

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "local-screen": {
+      "command": "${LOCAL_SCREEN_PYTHON:-python}",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/server/screen_server.py"],
+      "env": {
+        "LOCAL_SCREEN_URL": "${LOCAL_SCREEN_URL:-http://127.0.0.1:8090}"
+      }
+    }
+  }
+}

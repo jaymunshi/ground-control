@@ -1,0 +1,6 @@
+mcp==2.4.0
+mss==10.2.0
+pillow==13.0.0
+PyAutoGUI==0.9.54
+pywinauto==0.6.9
+requests==2.34.2
