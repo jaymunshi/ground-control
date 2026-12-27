@@ -1,0 +1,83 @@
+"""Offline checks: no mouse moves, no keys, no windows. Run: python tests/test_offline.py"""
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "server"))
+import guard  # noqa: E402
+
+LEFT = {"left": 0, "top": 0, "width": 1920, "height": 1080, "is_primary": True}
+RIGHT = {"left": 1920, "top": 0, "width": 1920, "height": 1080, "is_primary": False}
+TWO = [LEFT, RIGHT]
+
+
+def raises_pin(value, mons):
+    try:
+        guard.pick_monitor(value, mons)
+    except guard.PinError:
+        return True
+    return False
+
+
+def test_pin():
+    assert guard.pick_monitor("", [LEFT]) is LEFT, "one monitor needs no pin"
+    assert raises_pin("", TWO), "two monitors and no pin must refuse"
+    assert raises_pin("0", TWO)
+    assert guard.pick_monitor("right", TWO) is RIGHT
+    assert guard.pick_monitor("LEFT", TWO) is LEFT
+    assert guard.pick_monitor("2", TWO) is RIGHT
+    assert guard.pick_monitor("primary", TWO) is LEFT
+    assert raises_pin("3", TWO) and raises_pin("middle", TWO)
+
+
+def test_inside():
+    assert guard.inside(RIGHT, 1920, 0) and guard.inside(RIGHT, 3839, 1079)
+    assert not guard.inside(RIGHT, 1919, 500), "left screen's last column is not the work screen"
+    assert not guard.inside(RIGHT, 3840, 500)
+
+
+def test_takeover():
+    c = guard.Control()
+    real_cursor, real_wm = guard.cursor, guard.work_monitor
+    try:
+        guard.work_monitor = lambda: RIGHT
+        pos = [(2500, 500)]
+        guard.cursor = lambda: pos[0]
+        c.after_action()
+        assert c.check() is None, "cursor where the agent left it"
+        pos[0] = (2510, 505)
+        assert c.check() is None, "within the deadband"
+        pos[0] = (500, 500)
+        os.environ["LOCAL_SCREEN_TAKEOVER"] = "work"
+        assert c.check() is None, "user on the other screen is not a takeover in 'work' mode"
+        pos[0] = (3000, 800)
+        assert c.check().startswith("PAUSED"), "user moved the mouse on the work screen"
+        assert c.check().startswith("PAUSED"), "stays paused until resume"
+        c2 = guard.Control()
+        guard.cursor = lambda: (2500, 500)
+        c2.after_action()
+        guard.cursor = lambda: (500, 500)
+        os.environ["LOCAL_SCREEN_TAKEOVER"] = "any"
+        assert c2.check().startswith("PAUSED"), "'any' mode pauses on any screen"
+        c3 = guard.Control()
+        c3.set("stopped", "STOPPED: test")
+        assert c3.stopped() and c3.check() == "STOPPED: test"
+    finally:
+        guard.cursor, guard.work_monitor = real_cursor, real_wm
+        os.environ.pop("LOCAL_SCREEN_TAKEOVER", None)
+
+
+def test_clamp_and_describe():
+    os.environ.setdefault("LOCAL_SCREEN_MONITOR", "right")
+    import screen_server as ss
+    assert ss._xy(RIGHT, 1.0, 1.0) == (3839, 1079), "x=1 stays on the work screen"
+    assert ss._xy(RIGHT, 0.0, 0.0) == (1920, 0)
+    assert ss._describe("click", 4, "Save", None, None, None, None, None, None, None) == "click [4] Save"
+    assert ss._describe("type", None, None, "abc", None, None, None, None, None, None) == "type 3 chars"
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print("ok", name)
+    print("all offline tests passed")

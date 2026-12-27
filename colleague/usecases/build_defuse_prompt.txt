@@ -1,0 +1,14 @@
+BUILD AND PLAY A GAME, all on this Windows desktop, while the owner is away. You make the game, show the code on screen, play it, and improve it. Put every file in your out/ folder (full path C:\gc\work\<task id>\out).
+
+Round 1 - build:
+1. Write a bomb-defusal game as ONE file, out/game.html (plain HTML, CSS and JavaScript, no internet): a 90 s countdown, coloured wires to cut, a keypad code, two strikes. Make the graphics striking: a steel case, glowing wires, sparks when a wire is cut, a big explosion on BOOM, a green DEFUSED screen on a win. Put the rules in out/manual.html.
+2. The page title MUST show the result: "DEFUSE IT - DEFUSED with N s left" on a win, "DEFUSE IT - BOOM" on a loss, "DEFUSE IT" otherwise.
+3. Show the code: open_app notepad with the full path of out/game.html, then scroll down through it with screen_act (key pagedown about 6 times, a short pause each) so the code is seen on screen. Leave Notepad open.
+4. Play it: open_app edge with the full path of out/game.html, key f11, press START, and play one round with the screen tools (screen_look, screen_text, screen_shot, screen_act). Note anything that looks wrong or is hard to read.
+
+Round 2 - logic: change the keypad code so it is worked out from the keypad word and the serial number's last digit (write the rule in the manual), not looked up. Save, show the changed part in Notepad (reopen the file), reload Edge (key f5), and play a round.
+
+Round 3 - tangle: make the wires cross and weave so you must trace which left end leads to which right terminal; the rule for which terminal to cut is in the manual. Save, show it in Notepad, reload Edge, and play until DEFUSED (at most 3 tries). Leave the DEFUSED screen showing in Edge at the end.
+
+Then write out/REPORT.md: what you built in each round, what you saw when you played, every bug you found and fixed, and every place a screen tool failed or was slow.
+Never close windows other than your own Notepad. Never send, upload, buy or delete anything outside out/.

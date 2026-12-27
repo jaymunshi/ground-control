@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DEFUSE IT</title>
+<meta name="claude:search" content="A bomb-defusal puzzle game against a 90-second countdown. Read the field manual, cut the one right wire and enter the keypad code before the timer hits zero. A dark steel device with glowing wires, a seven-segment timer, sparks and an explosion on failure.">
+<style>
+:root{--red:#ff2a2a;--amber:#ffb000;--green:#36ff8a;--ink:#e9eef5}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#020203;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;color:var(--ink)}
+#bg{position:fixed;inset:0;background:
+  radial-gradient(ellipse at 50% 120%,rgba(255,60,20,.18),transparent 60%),
+  radial-gradient(ellipse at 50% 40%,#1a1d24 0%,#07080b 55%,#000 100%)}
+#bg::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px);pointer-events:none}
+#fx{position:fixed;inset:0;pointer-events:none;z-index:20}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:30}
+#stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:10}
+#bomb{position:relative;width:1060px;height:640px;transform-origin:50% 50%}
+.hud{position:fixed;top:18px;left:0;right:0;text-align:center;z-index:12;letter-spacing:.42em;font-weight:800;font-size:13px;color:#8b93a3}
+.hud b{color:var(--red);text-shadow:0 0 12px var(--red)}
+/* casing */
+.case{position:absolute;inset:0;border-radius:34px;background:
+  linear-gradient(160deg,#4a5059 0%,#2a2e35 35%,#1b1e23 70%,#30353d 100%);
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.18),inset 0 -6px 18px rgba(0,0,0,.7),0 40px 120px rgba(0,0,0,.9),0 0 0 3px #0c0d10}
+.case::before{content:"";position:absolute;inset:0;border-radius:34px;opacity:.35;mix-blend-mode:overlay;
+  background:repeating-linear-gradient(90deg,rgba(255,255,255,.12) 0 1px,rgba(0,0,0,.12) 1px 2px)}
+.hazard{position:absolute;left:28px;right:28px;height:16px;border-radius:4px;
+  background:repeating-linear-gradient(-45deg,#ffb000 0 18px,#141414 18px 36px);box-shadow:0 0 0 2px #000,inset 0 1px 0 rgba(255,255,255,.4)}
+.rivet{position:absolute;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#d9dde3,#6b717b 45%,#262a30 75%);box-shadow:0 2px 3px rgba(0,0,0,.8)}
+.plate{position:absolute;border-radius:16px;background:linear-gradient(180deg,#15171c,#0d0f13);box-shadow:inset 0 0 0 2px #2c3038,inset 0 8px 24px rgba(0,0,0,.8),0 1px 0 rgba(255,255,255,.08)}
+.label{position:absolute;font-size:11px;letter-spacing:.3em;color:#7d8594;font-weight:700}
+/* timer */
+#timerbox{left:330px;top:46px;width:400px;height:128px}
+#timer{position:absolute;left:24px;top:18px;width:352px;height:92px}
+/* dynamite */
+#dyn{left:38px;top:200px;width:270px;height:390px;overflow:hidden}
+/* wires */
+#wires{left:330px;top:200px;width:440px;height:390px}
+#wiresvg{position:absolute;inset:0}
+.wirebtn{position:absolute;left:26px;width:80px;height:38px;background:transparent;border:0;cursor:crosshair;border-radius:10px}
+.wirebtn:hover,.wirebtn:focus-visible{outline:2px dashed rgba(255,255,255,.35);outline-offset:2px}
+/* right column */
+#ledbox{left:790px;top:46px;width:232px;height:128px}
+#led{position:absolute;left:28px;top:36px;width:56px;height:56px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#5a1010,#200404 70%);box-shadow:inset 0 0 0 3px #000,0 0 0 4px #2a2e35}
+#led.on{background:radial-gradient(circle at 40% 35%,#fff 0,#ff6a6a 22%,#ff1010 55%,#7a0000 80%);box-shadow:inset 0 0 0 3px #000,0 0 0 4px #2a2e35,0 0 30px 10px rgba(255,30,30,.75),0 0 80px 30px rgba(255,0,0,.25)}
+#serial{position:absolute;left:104px;top:40px;font:700 22px/1.1 Consolas,monospace;color:#d7dbe2;letter-spacing:.06em}
+#serial small{display:block;font-size:10px;letter-spacing:.3em;color:#7d8594;margin-bottom:6px}
+#strikes{position:absolute;left:104px;top:88px;display:flex;gap:8px}
+.strike{width:22px;height:22px;border-radius:5px;background:#1d2026;box-shadow:inset 0 0 0 2px #333944;font:900 15px/22px Consolas;text-align:center;color:transparent}
+.strike.hit{background:#3a0707;color:var(--red);text-shadow:0 0 8px var(--red);box-shadow:inset 0 0 0 2px #ff2a2a,0 0 14px rgba(255,40,40,.6)}
+#keypad{left:790px;top:200px;width:232px;height:390px}
+#kdisp{position:absolute;left:18px;top:34px;width:196px;height:70px;border-radius:10px;background:linear-gradient(180deg,#041a0d,#021008);box-shadow:inset 0 0 0 2px #0b3a1e,inset 0 0 22px rgba(0,0,0,.9);
+  font:700 26px/1 Consolas,monospace;color:var(--green);text-shadow:0 0 10px rgba(54,255,138,.8);padding:10px 12px;overflow:hidden}
+#kdisp .entered{display:block;font-size:20px;margin-top:6px;letter-spacing:.35em;color:#a8ffcc}
+#keys{position:absolute;left:18px;top:118px;width:196px;display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.key{height:50px;border:0;border-radius:10px;font:800 20px Consolas,monospace;color:#e8ecf2;cursor:pointer;
+  background:linear-gradient(180deg,#4a515c,#262a31);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 4px 0 #0d0f12,0 6px 10px rgba(0,0,0,.6)}
+.key:active,.key.press{transform:translateY(3px);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 1px 0 #0d0f12}
+.key.enter{background:linear-gradient(180deg,#1f8a4c,#0d4a27);font-size:14px;letter-spacing:.12em}
+.key.clr{background:linear-gradient(180deg,#8a2a1f,#4a120d);font-size:14px;letter-spacing:.12em}
+.solved{position:absolute;right:14px;top:10px;font:800 11px/1 "Segoe UI";letter-spacing:.25em;color:#3c434f}
+.solved.yes{color:var(--green);text-shadow:0 0 10px var(--green)}
+/* overlays */
+#result{background:radial-gradient(ellipse at center,rgba(0,0,0,.25),rgba(0,0,0,.7))}
+.overlay{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;background:radial-gradient(ellipse at center,rgba(0,0,0,.55),rgba(0,0,0,.92))}
+.title{font:900 128px/0.9 "Segoe UI Black","Segoe UI",sans-serif;letter-spacing:-.02em;position:relative;color:#fff;
+  text-shadow:0 0 30px rgba(255,40,40,.6),4px 0 0 rgba(255,0,60,.8),-4px 0 0 rgba(0,220,255,.7);animation:glitch 2.4s infinite steps(1)}
+@keyframes glitch{0%,92%,100%{transform:none}93%{transform:translate(6px,-2px) skewX(8deg)}95%{transform:translate(-8px,2px)}97%{transform:translate(3px,0) skewX(-6deg)}}
+.sub{color:#9aa3b2;letter-spacing:.35em;font-weight:700;font-size:14px;text-align:center;line-height:2}
+.big{padding:18px 56px;border-radius:999px;border:0;font:900 22px "Segoe UI";letter-spacing:.3em;color:#120000;cursor:pointer;
+  background:linear-gradient(180deg,#ff6b4a,#ff2a2a);box-shadow:0 0 0 3px #3a0000,0 0 40px rgba(255,40,40,.7),0 10px 0 #5a0b0b}
+.big:active{transform:translateY(6px);box-shadow:0 0 0 3px #3a0000,0 0 40px rgba(255,40,40,.7),0 4px 0 #5a0b0b}
+#result .title{font-size:150px}
+#result.win .title{text-shadow:0 0 40px rgba(54,255,138,.8),4px 0 0 rgba(0,255,160,.7),-4px 0 0 rgba(0,160,255,.6)}
+#bomb{transition:filter 1.2s ease-out}
+#bomb.charred{filter:brightness(.38) sepia(.6) saturate(1.6) contrast(1.15)}
+#cracks{position:fixed;inset:0;z-index:35;pointer-events:none;opacity:0}
+.hidden{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#mbtn{position:fixed;top:12px;right:16px;z-index:45;padding:10px 18px;border-radius:999px;border:1px solid #3a404b;background:#14171c;color:#e9eef5;font:800 13px "Segoe UI";letter-spacing:.2em;cursor:pointer}
+#manual{position:fixed;top:0;right:0;bottom:0;width:min(520px,100vw);z-index:44;background:#f3efe4;color:#1a1a1a;padding:64px 28px 28px;overflow:auto;
+  font:14px/1.6 Consolas,monospace;box-shadow:-20px 0 60px rgba(0,0,0,.7);transform:translateX(105%);transition:transform .3s}
+#manual.open{transform:none}#manual h2{font:800 17px "Segoe UI";margin:18px 0 6px}#manual table{border-collapse:collapse;margin:6px 0 6px 24px}#manual td{padding:1px 18px 1px 0}
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<div class="hud">DEVICE ARMED · <b id="hudtime">01:30</b> · ONE MANUAL · ZERO RETRIES</div>
+<div id="stage"><div id="bomb">
+  <div class="case"></div>
+  <div class="hazard" style="top:16px"></div><div class="hazard" style="bottom:16px"></div>
+  <div class="rivet" style="left:14px;top:48px"></div><div class="rivet" style="right:14px;top:48px"></div>
+  <div class="rivet" style="left:14px;bottom:48px"></div><div class="rivet" style="right:14px;bottom:48px"></div>
+
+  <div class="plate" id="timerbox"><span class="label" style="left:18px;top:8px">DETONATION IN</span>
+    <canvas id="timer" width="704" height="184" role="timer" aria-label="Time left 1:30"></canvas></div>
+
+  <div class="plate" id="dyn"><svg width="270" height="390" viewBox="0 0 270 390" aria-hidden="true">
+    <defs>
+      <linearGradient id="stick" x1="0" x2="1"><stop offset="0" stop-color="#5a0a06"/><stop offset=".28" stop-color="#e2321f"/><stop offset=".42" stop-color="#ff7a5c"/><stop offset=".6" stop-color="#c4220f"/><stop offset="1" stop-color="#3a0503"/></linearGradient>
+      <linearGradient id="tape" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#3a3f47"/><stop offset=".5" stop-color="#1a1d22"/><stop offset="1" stop-color="#2c3037"/></linearGradient>
+    </defs>
+    <g id="sticks"></g>
+    <rect x="10" y="110" width="250" height="34" rx="6" fill="url(#tape)"/>
+    <rect x="10" y="260" width="250" height="34" rx="6" fill="url(#tape)"/>
+    <text x="135" y="133" fill="#ffb000" font-family="Consolas" font-weight="700" font-size="14" text-anchor="middle" letter-spacing="4">HIGH EXPLOSIVE</text>
+    <text x="135" y="283" fill="#ffb000" font-family="Consolas" font-weight="700" font-size="14" text-anchor="middle" letter-spacing="4">DO NOT TAMPER</text>
+  </svg></div>
+
+  <div class="plate" id="wires"><span class="label" style="left:18px;top:10px">A · WIRES</span><span class="solved" id="wsolved">ARMED</span>
+    <svg id="wiresvg" viewBox="0 0 440 390" aria-hidden="true">
+      <defs><filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+      <g id="wiregroup"></g>
+    </svg>
+    <div id="wirebtns"></div>
+  </div>
+
+  <div class="plate" id="ledbox"><span class="label" style="left:18px;top:10px">STATUS</span>
+    <div id="led" role="img" aria-label="Status LED"></div><span id="ledtxt" class="sr"></span>
+    <div id="serial" aria-label="Serial number"><small>SERIAL</small><span id="sn">----</span></div>
+    <div id="strikes" aria-label="Strikes 0 of 2"><div class="strike">X</div><div class="strike">X</div></div>
+  </div>
+
+  <div class="plate" id="keypad"><span class="label" style="left:18px;top:10px">B · KEYPAD</span><span class="solved" id="ksolved">ARMED</span>
+    <div id="kdisp" role="status" aria-label="Keypad display"><span id="kword">-----</span><span class="entered" id="kentered">____</span></div>
+    <div id="keys"></div>
+  </div>
+</div></div>
+<button id="mbtn" aria-label="Open the field manual">MANUAL</button>
+<aside id="manual" aria-label="Field manual">
+<h2 style="font-size:20px;margin-top:0">DEFUSE IT · FIELD MANUAL</h2>
+<p>Two modules. Disarm both before the timer reaches zero. Two strikes and the device detonates; each strike speeds up the timer.</p>
+<h2>1. Read the status panel</h2>
+<p>Status LED: count how many times it blinks before it pauses (1, 2 or 3).<br>Serial: note the LAST digit.<br>Wires are numbered from the TOP (wire 1) to the BOTTOM, by their left end.</p>
+<h2>2. Module A · wires (cut exactly one)</h2>
+<p>Left ends are numbered 1, 2, 3 ... from the top. Right ends are terminals A, B, C ... from the top. The wires are tangled.<br>
+1. Find the target terminal. LED blinks 3 times: the LAST terminal. Otherwise count the serial's last digit from A (1 = A, 2 = B ...; 0 counts as 10); past the last terminal, keep counting from A again.<br>
+2. Trace the wire that ENDS at that terminal back to its left end.<br>
+3. Cut it at its left end.</p>
+<p>Example: 5 terminals, 1 blink, serial ends 7: A B C D E A B → terminal B. Follow B's wire back; it starts at 4 → cut wire 4.</p>
+<h2>3. Module B · keypad</h2>
+<p>Work out the code from the word on the display:<br>
+1. Take its first 4 letters.<br>
+2. Each letter's place in the alphabet, last digit only (N = 14 → 4, A = 1 → 1).<br>
+3. Add the serial's last digit to each, last digit only (7 + 5 = 12 → 2).<br>
+4. LED blinks exactly 2 times: reverse the 4 digits.<br>
+Then ENTER. A wrong code is a strike; CLR starts over.</p>
+<p>Example: NOVA, serial ends 2 → 4 5 2 1 → 6 7 4 3 → enter 6743.</p>
+<p>A1 B2 C3 D4 E5 F6 G7 H8 I9 J10 K11 L12 M13<br>N14 O15 P16 Q17 R18 S19 T20 U21 V22 W23 X24 Y25 Z26</p>
+<p><b>Stay calm. Read twice, cut once.</b></p>
+</aside>
+<canvas id="fx"></canvas>
+<div id="flash"></div>
+<svg id="cracks" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true"><g stroke="rgba(255,255,255,.75)" stroke-width="2.2" fill="none" id="crackg"></g></svg>
+
+<div class="overlay" id="start">
+  <div class="title">DEFUSE IT</div>
+  <div class="sub">90 SECONDS · TWO MODULES · ONE MANUAL<br>TRACE THE TANGLE. CUT ONE WIRE. CRACK ONE CODE.</div>
+  <button class="big" id="startbtn" aria-label="Start">START</button>
+</div>
+<div class="overlay hidden" id="result" role="alert"><div class="title" id="rtitle">BOOM</div><div class="sub" id="rsub"></div>
+  <button class="big" id="again" aria-label="Play again">AGAIN</button></div>
+
+<script>
+"use strict";
+// ---------- rules (must match manual.pdf; make_manual.py prints the same tables) ----------
+const COLORS = {red:["#ff3b30","#7a0d08"],blue:["#2f7bff","#0b2a66"],yellow:["#ffd60a","#7a6200"],
+  white:["#f4f6fa","#7d8594"],black:["#3a3f47","#0a0b0d"],green:["#30d158","#0b4d1d"]};
+const WORDS = ["ORBIT","NOVA","PULSE","EMBER","DELTA","QUARK","COMET","LASER","RADAR","SPARK","VAULT","FUSE"];
+const TERM = "ABCDEF";
+function targetTerminal(s){   // 3 blinks: last terminal; else the serial's last digit counted from A (0 = 10), wrapping
+  const n = s.wires.length;
+  if (s.blinks === 3) return n - 1;
+  return ((s.lastDigit === 0 ? 10 : s.lastDigit) - 1) % n;
+}
+function wireAnswer(s){ return s.ends.indexOf(targetTerminal(s)); }   // the wire that ENDS at that terminal
+function codeAnswer(s){   // first 4 letters -> alphabet place, last digit; + serial's last digit; reversed on 2 blinks
+  const c = [...s.word.slice(0,4)].map(ch => ((ch.charCodeAt(0)-64) % 10 + s.lastDigit) % 10).join("");
+  return s.blinks === 2 ? [...c].reverse().join("") : c; }
+
+// ---------- seeded round ----------
+const qs = new URLSearchParams(location.search);
+let seed = Number(qs.get("seed")) || (Date.now() % 100000);
+function rng(){ seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+const pick = a => a[Math.floor(rng() * a.length)];
+function newRound(){
+  const n = 4 + Math.floor(rng() * 3), names = Object.keys(COLORS);
+  const wires = Array.from({length:n}, () => pick(names));
+  const L = "ABCDEFGHJKLMNPQRSTUVWXYZ", d = () => Math.floor(rng()*10);
+  const lastDigit = d();
+  const sn = `${pick(L)}${pick(L)}${d()}-${d()}${lastDigit}`;
+  const ends = [...Array(n).keys()]; for (let i=n-1;i>0;i--){ const j=Math.floor(rng()*(i+1)); [ends[i],ends[j]]=[ends[j],ends[i]]; }
+  const via = Array.from({length:n}, () => [0,1,2].map(() => 70 + rng()*280));   // where each wire wanders
+  return {wires, ends, via, blinks: 1 + Math.floor(rng()*3), sn, lastDigit, word: pick(WORDS),
+          cut: Array(n).fill(false), entered: "", strikes: 0, wiresDone: false, keysDone: false};
+}
+
+// ---------- audio ----------
+let AC = null;
+function ac(){ if (!AC) { try { AC = new (window.AudioContext||window.webkitAudioContext)(); } catch(e){} } return AC; }
+function tone(f, d, type="square", v=.08, when=0){ const a=ac(); if(!a) return; const o=a.createOscillator(), g=a.createGain();
+  o.type=type; o.frequency.value=f; g.gain.setValueAtTime(v,a.currentTime+when); g.gain.exponentialRampToValueAtTime(.0001,a.currentTime+when+d);
+  o.connect(g).connect(a.destination); o.start(a.currentTime+when); o.stop(a.currentTime+when+d+.02); }
+function noise(d, v=.5, lp=900){ const a=ac(); if(!a) return; const b=a.createBuffer(1,a.sampleRate*d,a.sampleRate), x=b.getChannelData(0);
+  for(let i=0;i<x.length;i++) x[i]=(Math.random()*2-1)*Math.pow(1-i/x.length,2.2);
+  const s=a.createBufferSource(), f=a.createBiquadFilter(), g=a.createGain(); f.type="lowpass"; f.frequency.value=lp; g.gain.value=v;
+  s.buffer=b; s.connect(f).connect(g).connect(a.destination); s.start(); }
+
+// ---------- seven-segment timer ----------
+const tc = document.getElementById("timer"), tx = tc.getContext("2d");
+const SEG = {0:"abcdef",1:"bc",2:"abged",3:"abgcd",4:"fgbc",5:"afgcd",6:"afgedc",7:"abc",8:"abcdefg",9:"abcdfg"};
+function segPath(ctx, x, y, w, h, s){ const t=w*.16, m=h/2, P={a:[x+t,y,w-2*t,t],d:[x+t,y+h-t,w-2*t,t],g:[x+t,y+m-t/2,w-2*t,t],
+  f:[x,y+t,t,m-1.5*t],b:[x+w-t,y+t,t,m-1.5*t],e:[x,y+m+t/2,t,m-1.5*t],c:[x+w-t,y+m+t/2,t,m-1.5*t]}[s];
+  ctx.beginPath(); ctx.roundRect(P[0],P[1],P[2],P[3],t/2); }
+function drawTimer(sec, urgent){
+  const W=tc.width, H=tc.height; tx.clearRect(0,0,W,H);
+  const txt = `${String(Math.floor(sec/60)).padStart(2,"0")}:${String(Math.floor(sec%60)).padStart(2,"0")}`;
+  const cs = String(Math.floor((sec%1)*100)).padStart(2,"0");
+  const col = urgent ? "#ff2020" : "#ff3b1f";
+  let x = 20; const dw=112, dh=150, y=17;
+  for (const ch of txt){
+    if (ch === ":"){ tx.fillStyle = (Math.floor(sec*2)%2)?col:"#2a0606"; tx.shadowColor=col; tx.shadowBlur=18;
+      tx.beginPath(); tx.arc(x+16,y+45,9,0,7); tx.arc(x+16,y+105,9,0,7); tx.fill(); x+=40; continue; }
+    for (const s of "abcdefg"){ segPath(tx,x,y,dw,dh,s);
+      const on = SEG[ch].includes(s); tx.fillStyle = on?col:"rgba(90,10,6,.35)"; tx.shadowColor=col; tx.shadowBlur = on?22:0; tx.fill(); }
+    x += dw + 22;
+  }
+  tx.shadowBlur=0; tx.font="700 44px Consolas"; tx.fillStyle=urgent?"#ff5a5a":"#c33"; tx.fillText(cs, x+4, y+dh-6);
+  tc.setAttribute("aria-label", `Time left ${txt}`); document.getElementById("hudtime").textContent = txt;
+}
+
+// ---------- particles ----------
+const fx = document.getElementById("fx"), fc = fx.getContext("2d"); let parts = [];
+function resize(){ fx.width = innerWidth*devicePixelRatio; fx.height = innerHeight*devicePixelRatio; fc.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+  const k = Math.min(innerWidth/1120, innerHeight/700, 1.4); document.getElementById("bomb").style.scale = k; }
+addEventListener("resize", resize); resize();
+function burst(x, y, n, kind){ for (let i=0;i<n;i++){ const a=Math.random()*Math.PI*2, sp=kind==="boom"?(4+Math.random()*16):(2+Math.random()*7);
+  parts.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-(kind==="spark"?2:0),life:1,decay:kind==="boom"?.006+Math.random()*.012:.02+Math.random()*.03,
+    r:kind==="boom"?2+Math.random()*7:1+Math.random()*2.2,kind,hue:kind==="win"?120+Math.random()*60:20+Math.random()*30}); } }
+function smoke(x,y,n,dark){ for(let i=0;i<n;i++) parts.push({dark,x:x+(Math.random()-.5)*40,y,vx:(Math.random()-.5)*.6,vy:-.4-Math.random()*.9,life:1,decay:.004+Math.random()*.004,r:18+Math.random()*30,kind:"smoke"}); }
+let rings = [], fires = [];
+function loop(){
+  fc.clearRect(0,0,innerWidth,innerHeight);
+  for (const r of rings){ r.r += r.v; r.a *= .95; fc.strokeStyle=`rgba(255,200,140,${r.a})`; fc.lineWidth=r.w; fc.beginPath(); fc.arc(r.x,r.y,r.r,0,7); fc.stroke(); }
+  rings = rings.filter(r=>r.a>.02);
+  for (const b of fires){ b.r += (b.max-b.r)*.08; b.a *= .965;
+    const g=fc.createRadialGradient(b.x,b.y,0,b.x,b.y,b.r);
+    g.addColorStop(0,`rgba(255,255,220,${b.a})`); g.addColorStop(.25,`rgba(255,200,60,${b.a*.95})`);
+    g.addColorStop(.55,`rgba(255,90,20,${b.a*.7})`); g.addColorStop(1,"rgba(80,10,0,0)");
+    fc.globalCompositeOperation="lighter"; fc.fillStyle=g; fc.beginPath(); fc.arc(b.x,b.y,b.r,0,7); fc.fill(); fc.globalCompositeOperation="source-over"; }
+  fires = fires.filter(b=>b.a>.03);
+  for (const p of parts){
+    p.x+=p.vx; p.y+=p.vy; p.life-=p.decay;
+    if (p.kind==="smoke"){ p.r+=.35; fc.fillStyle=p.dark?`rgba(18,14,12,${p.life*.35})`:`rgba(120,120,130,${p.life*.06})`; fc.beginPath(); fc.arc(p.x,p.y,p.r,0,7); fc.fill(); continue; }
+    p.vy += p.kind==="boom"?.12:.18; p.vx*=.985;
+    const L = Math.max(0,p.life);
+    fc.fillStyle = p.kind==="win"?`hsla(${p.hue},100%,65%,${L})`:`hsla(${p.hue},100%,${55+L*40}%,${L})`;
+    fc.shadowColor = fc.fillStyle; fc.shadowBlur = 12;
+    fc.beginPath(); fc.arc(p.x,p.y,p.r*(.4+L*.6),0,7); fc.fill();
+  }
+  fc.shadowBlur=0; parts = parts.filter(p=>p.life>0);
+  if (Math.random()<.2) smoke(Math.random()*innerWidth, innerHeight+40, 1);   // haze rising from below the frame
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+function shake(px, ms){ const b=document.getElementById("stage"), t0=performance.now();
+  (function s(t){ const k=1-(t-t0)/ms; if(k<=0){b.style.transform="";return;} b.style.transform=`translate(${(Math.random()-.5)*px*k}px,${(Math.random()-.5)*px*k}px) rotate(${(Math.random()-.5)*k*.8}deg)`; requestAnimationFrame(s); })(t0); }
+function flash(o, ms){ const f=document.getElementById("flash"); f.style.transition="none"; f.style.opacity=o; void f.offsetWidth;
+  setTimeout(()=>{ f.style.transition=`opacity ${ms}ms ease-out`; f.style.opacity=0; }, 30); }
+function center(el){ const r=el.getBoundingClientRect(); return [r.left+r.width/2, r.top+r.height/2]; }
+
+// ---------- build the bomb ----------
+const sticks = document.getElementById("sticks");
+for (let i=0;i<5;i++){ const x = 14 + i*49; sticks.insertAdjacentHTML("beforeend",
+  `<rect x="${x}" y="18" width="44" height="354" rx="20" fill="url(#stick)"/><rect x="${x+9}" y="26" width="6" height="338" rx="3" fill="rgba(255,255,255,.22)"/><ellipse cx="${x+22}" cy="22" rx="20" ry="7" fill="#2a0402"/>`); }
+const keys = document.getElementById("keys");
+for (const k of ["1","2","3","4","5","6","7","8","9","CLR","0","ENTER"]){
+  const b=document.createElement("button"); b.className="key"+(k==="ENTER"?" enter":k==="CLR"?" clr":""); b.textContent=k;
+  b.setAttribute("aria-label", k==="CLR"?"Clear":k==="ENTER"?"Enter":`Key ${k}`); b.onclick=()=>press(k,b); keys.appendChild(b); }
+
+let S, t0, total=90, speed=1, left=90, running=false, blinkT=null, lastBeep=0;
+function wireY(i,n){ const top=70, bot=360; return n===1?215:top+i*(bot-top)/(n-1); }
+function smooth(pts){   // Catmull-Rom through the points -> one cubic path
+  let d = `M${pts[0][0]} ${pts[0][1]}`;
+  for (let i=0;i<pts.length-1;i++){ const p0=pts[Math.max(0,i-1)], p1=pts[i], p2=pts[i+1], p3=pts[Math.min(pts.length-1,i+2)];
+    d += ` C ${p1[0]+(p2[0]-p0[0])/6} ${p1[1]+(p2[1]-p0[1])/6}, ${p2[0]-(p3[0]-p1[0])/6} ${p2[1]-(p3[1]-p1[1])/6}, ${p2[0]} ${p2[1]}`; }
+  return d;
+}
+function wireSvg(i, d, c, part){   // part: "all" | "front" (first half) | "back" (second half), for over/under weaving
+  const [hi,lo]=COLORS[c], dash = part==="all" ? "" : `pathLength="100" stroke-dasharray="${part==="front"?"52 100":"0 48 52 100"}"`;
+  return `<g class="w${i}" filter="url(#glow)">
+    <path d="${d}" ${dash} stroke="#000" stroke-width="20" fill="none" stroke-linecap="round" opacity=".85"/>
+    <path d="${d}" ${dash} stroke="${lo}" stroke-width="15" fill="none" stroke-linecap="round"/>
+    <path d="${d}" ${dash} stroke="${hi}" stroke-width="10" fill="none" stroke-linecap="round"/>
+    <path d="${d}" ${dash} stroke="rgba(255,255,255,.5)" stroke-width="2.5" fill="none" stroke-linecap="round" transform="translate(0,-3)"/></g>`;
+}
+function drawWires(){
+  const g=document.getElementById("wiregroup"), btns=document.getElementById("wirebtns"); g.innerHTML=""; btns.innerHTML="";
+  const n=S.wires.length, paths=[];
+  S.wires.forEach((c,i)=>{
+    const y=wireY(i,n), y2=wireY(S.ends[i],n), v=S.via[i];
+    paths.push(smooth([[40,y],[95,y],[165,v[0]],[235,v[1]],[305,v[2]],[360,y2],[400,y2]]));
+  });
+  let html = "";
+  S.wires.forEach((c,i)=>{ html += wireSvg(i, paths[i], c, "all"); });               // base layer
+  S.wires.forEach((c,i)=>{ html += wireSvg(i, paths[i], c, i%2 ? "front" : "back"); }); // alternate halves on top: weave
+  for (let k=0;k<n;k++){ const y=wireY(k,n);
+    html += `<circle cx="40" cy="${y}" r="13" fill="#b08d3a" stroke="#3a2c0a" stroke-width="3"/>
+      <text x="14" y="${y+6}" fill="#9aa3b2" font-family="Consolas" font-weight="700" font-size="17" text-anchor="middle">${k+1}</text>
+      <circle cx="400" cy="${y}" r="13" fill="#b08d3a" stroke="#3a2c0a" stroke-width="3"/>
+      <text x="428" y="${y+7}" fill="#ffd60a" font-family="Consolas" font-weight="800" font-size="20" text-anchor="middle">${TERM[k]}</text>`; }
+  g.innerHTML = html;
+  S.wires.forEach((c,i)=>{
+    const b=document.createElement("button"); b.className="wirebtn"; b.style.top=`${wireY(i,n)-19}px`;
+    b.setAttribute("aria-label",`Cut wire ${i+1} (${c})`); b.title=`Cut wire ${i+1} (${c})`; b.onclick=()=>cut(i,b); btns.appendChild(b);
+  });
+}
+function setLed(){ const led=document.getElementById("led"); clearInterval(blinkT);
+  led.setAttribute("aria-label",`Status LED: blinks ${S.blinks} time${S.blinks>1?"s":""}, then pauses`);
+  document.getElementById("ledtxt").textContent = `Status LED blinks ${S.blinks} time${S.blinks>1?"s":""}, then pauses.`;   // for screen readers
+  let k=0; const seq=[]; for(let i=0;i<S.blinks;i++) seq.push(1,0); seq.push(0,0,0);
+  blinkT=setInterval(()=>{ led.classList.toggle("on", !!seq[k%seq.length]); k++; }, 260); }
+function setDisplay(){ document.getElementById("kword").textContent=S.word;
+  document.getElementById("kentered").textContent=(S.entered+"____").slice(0,4);
+  document.getElementById("kdisp").setAttribute("aria-label",`Keypad display: ${S.word}. Entered: ${S.entered||"nothing"}`); }
+function setStrikes(){ document.querySelectorAll(".strike").forEach((e,i)=>e.classList.toggle("hit",i<S.strikes));
+  document.getElementById("strikes").setAttribute("aria-label",`Strikes ${S.strikes} of 2`); }
+function mark(id, ok){ const e=document.getElementById(id); e.textContent=ok?"DISARMED":"ARMED"; e.classList.toggle("yes",ok); }
+
+function start(){
+  ac(); S=newRound(); left=total; speed=1; running=true; t0=performance.now();
+  document.getElementById("sn").textContent=S.sn; drawWires(); setLed(); setDisplay(); setStrikes(); mark("wsolved",false); mark("ksolved",false);
+  document.getElementById("start").classList.add("hidden"); document.getElementById("result").classList.add("hidden");
+  document.getElementById("cracks").style.opacity=0; document.getElementById("bomb").classList.remove("charred"); document.title="DEFUSE IT · armed";
+  tone(220,.15,"sawtooth",.06); tone(440,.2,"sawtooth",.05,.12);
+  let last=performance.now();
+  (function tick(now){ if(!running) return; left -= (now-last)/1000*speed; last=now;
+    if (left<=0){ left=0; drawTimer(0,true); return boom("Time ran out"); }
+    drawTimer(left, left<10);
+    const sec=Math.ceil(left); if (sec!==lastBeep){ lastBeep=sec; tone(left<10?1760:1320,.05,"square",left<10?.09:.05); }
+    requestAnimationFrame(tick); })(last);
+}
+function strike(why, el){
+  S.strikes++; setStrikes(); speed*=1.35; tone(110,.35,"sawtooth",.12); shake(14,350); flash(.25,300);
+  if (el){ const [x,y]=center(el); burst(x,y,40,"spark"); }
+  if (S.strikes>=2) boom(why);
+}
+function cut(i, btn){
+  if (!running || S.cut[i] || S.wiresDone) return;
+  S.cut[i]=true; btn.disabled=true; btn.setAttribute("aria-label",`Wire ${i+1} (${S.wires[i]}) is cut`);
+  document.querySelectorAll(`.w${i}`).forEach(w=>{ w.style.opacity=".35"; w.querySelectorAll("path").forEach(p=>{
+    p.removeAttribute("pathLength"); const L=p.getTotalLength(); p.style.strokeDasharray=`${L*.08} ${L*.06} ${L*.86}`; }); });
+  const [x,y]=center(btn); burst(x,y,70,"spark"); noise(.12,.35,4000); tone(2400,.04,"square",.05);
+  if (i===wireAnswer(S)){ S.wiresDone=true; mark("wsolved",true); tone(880,.12,"triangle",.08); tone(1320,.18,"triangle",.07,.1); checkWin(); }
+  else strike(`Cut the wrong wire (wire ${i+1}, ${S.wires[i]})`, btn);
+}
+function press(k, b){
+  if (!running || S.keysDone) return; b.classList.add("press"); setTimeout(()=>b.classList.remove("press"),110);
+  if (k==="CLR"){ S.entered=""; tone(300,.06); }
+  else if (k==="ENTER"){
+    if (S.entered===codeAnswer(S)){ S.keysDone=true; mark("ksolved",true); tone(880,.12,"triangle",.08); tone(1320,.18,"triangle",.07,.1); checkWin(); }
+    else { S.entered=""; setDisplay(); strike(`Wrong keypad code`, b); }
+  } else if (S.entered.length<4){ S.entered+=k; tone(900+Number(k)*60,.05,"square",.05); }
+  setDisplay();
+}
+function checkWin(){ if (S.wiresDone && S.keysDone) win(); }
+function win(){
+  running=false; clearInterval(blinkT); document.getElementById("led").classList.remove("on");
+  const t=(total-left).toFixed(1), rem=left.toFixed(1);
+  [523,659,784,1047].forEach((f,i)=>tone(f,.25,"triangle",.08,i*.11));
+  const [x,y]=center(document.getElementById("timerbox")); for(let k=0;k<5;k++) setTimeout(()=>burst(x+(Math.random()-.5)*600,y+Math.random()*300,80,"win"),k*140);
+  flash(.35,500); document.title=`DEFUSE IT · DEFUSED with ${rem} s left`;
+  show(true,"DEFUSED",`${rem} SECONDS TO SPARE · SOLVED IN ${t} S · STRIKES ${S.strikes}/2`);
+}
+function boom(why){
+  running=false; clearInterval(blinkT);
+  const [x,y]=center(document.getElementById("dyn"));
+  flash(.8,700); shake(60,1600); noise(2.2,1.2,700); tone(45,1.4,"sine",.5);
+  fires.push({x,y,r:30,max:Math.max(innerWidth,innerHeight)*.55,a:1});
+  for (let k=0;k<6;k++) setTimeout(()=>fires.push({x:x+(Math.random()-.5)*500,y:y+(Math.random()-.5)*300,r:20,max:220+Math.random()*260,a:.9}),80+k*90);
+  document.getElementById("bomb").classList.add("charred");
+  rings.push({x,y,r:10,v:22,a:.9,w:14},{x,y,r:10,v:14,a:.7,w:6});
+  burst(x,y,420,"boom"); smoke(x,y,40,true);
+  const g=document.getElementById("crackg"); g.innerHTML=""; const cx=800+(Math.random()-.5)*300, cy=450+(Math.random()-.5)*200;
+  for(let k=0;k<14;k++){ let px=cx,py=cy,a=k/14*Math.PI*2+Math.random()*.3,d=`M${cx} ${cy}`; for(let s=0;s<7;s++){ a+=(Math.random()-.5)*.7; px+=Math.cos(a)*(60+Math.random()*90); py+=Math.sin(a)*(60+Math.random()*90); d+=` L${px.toFixed(0)} ${py.toFixed(0)}`; } g.insertAdjacentHTML("beforeend",`<path d="${d}"/>`); }
+  setTimeout(()=>{ document.getElementById("cracks").style.opacity=1; },120);
+  document.title=`DEFUSE IT · BOOM: ${why}`;
+  setTimeout(()=>show(false,"BOOM",why.toUpperCase()),900);
+}
+function show(ok, title, sub){ const r=document.getElementById("result"); r.classList.remove("hidden"); r.classList.toggle("win",ok);
+  document.getElementById("rtitle").textContent=title; document.getElementById("rsub").textContent=sub; }
+document.getElementById("startbtn").onclick=start;
+if (qs.get("nomanual")==="1" || location.protocol==="file:") { document.getElementById("mbtn").remove(); document.getElementById("manual").remove(); }   // opened from a file (the agent runs): manual.pdf instead
+if (document.getElementById("mbtn")) document.getElementById("mbtn").onclick=()=>{ const m=document.getElementById("manual"); m.classList.toggle("open");
+  document.getElementById("mbtn").textContent=m.classList.contains("open")?"CLOSE":"MANUAL"; };
+document.getElementById("again").onclick=()=>{ seed=(Date.now()%100000); start(); };
+drawTimer(90,false);
+if (qs.get("autostart")==="1") start();
+window.__defuse = {state:()=>S, wireAnswer, codeAnswer};   // for tests only
+// ?selftest=win|boom plays itself (screenshots of both endings); never used in a real run
+if (qs.get("selftest")) setTimeout(()=>{
+  const btns=[...document.querySelectorAll(".wirebtn")], k=t=>[...document.querySelectorAll(".key")].find(b=>b.textContent===t);
+  if (qs.get("selftest")==="win"){ btns[wireAnswer(S)].click(); for (const ch of codeAnswer(S)) k(ch).click(); k("ENTER").click(); }
+  else { const wrong=btns.map((_,i)=>i).filter(i=>i!==wireAnswer(S)); btns[wrong[0]].click(); setTimeout(()=>btns[wrong[1]].click(),300); }
+}, 1500);
+</script>
+</body>
+</html>

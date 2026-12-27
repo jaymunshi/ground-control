@@ -2,10 +2,19 @@
   "mcpServers": {
     "ground-control": {
       "command": "${LOCAL_SCREEN_PYTHON:-python}",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/server/screen_server.py"],
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/server/launch.py"
+      ],
       "env": {
-        "LOCAL_SCREEN_URL": "${LOCAL_SCREEN_URL:-http://127.0.0.1:8090}",
-        "LOCAL_SCREEN_MONITOR": "${LOCAL_SCREEN_MONITOR:-0}"
+        "LOCAL_SCREEN_URL": "${LOCAL_SCREEN_URL:-}",
+        "LOCAL_SCREEN_MONITOR": "${LOCAL_SCREEN_MONITOR:-}",
+        "LOCAL_SCREEN_TAKEOVER": "${LOCAL_SCREEN_TAKEOVER:-}",
+        "LOCAL_SCREEN_CONFIRM": "${LOCAL_SCREEN_CONFIRM:-}",
+        "LOCAL_SCREEN_DRY_RUN": "${LOCAL_SCREEN_DRY_RUN:-}",
+        "LOCAL_SCREEN_HUD": "${LOCAL_SCREEN_HUD:-}",
+        "LOCAL_SCREEN_COOLDOWN": "${LOCAL_SCREEN_COOLDOWN:-}",
+        "LOCAL_SCREEN_URL_TYPE_S": "${LOCAL_SCREEN_URL_TYPE_S:-}",
+        "LOCAL_SCREEN_SETTINGS": "${LOCAL_SCREEN_SETTINGS:-}"
       }
     }
   }

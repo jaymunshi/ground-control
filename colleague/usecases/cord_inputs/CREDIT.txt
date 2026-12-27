@@ -1,0 +1,5 @@
+Receipt photos and labels: CORD v2 (Consolidated Receipt Dataset), NAVER Clova AI,
+https://huggingface.co/datasets/naver-clova-ix/cord-v2 , licensed CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Files are unchanged except for renaming.
+Paper: Park et al., "CORD: A Consolidated Receipt Dataset for Post-OCR Parsing", NeurIPS 2019 Document
+Intelligence Workshop. Selected from the test split; row numbers are in answers.json.

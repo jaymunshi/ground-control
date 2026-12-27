@@ -5,7 +5,7 @@
     {
       "name": "ground-control",
       "source": "./",
-      "description": "Eyes and hands on your Windows desktop for Claude, with a local vision model: screenshots never leave the PC."
+      "description": "Eyes and hands on your Windows desktop for Claude, with a local vision model: by default, screenshots stay on the PC."
     }
   ]
 }

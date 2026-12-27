@@ -1,0 +1,55 @@
+# Changelog
+
+## 0.5.0 (2026-12-27): office VM, OCR, use cases
+
+- **Office VM:** scripts to build a Hyper-V Windows machine for the agent (`vm/`), and a task runner with checkpoints, file transfer, checkers and screen recording (`colleague/`).
+- **OCR:** `screen_text(ocr=true)` reads text inside pictures with Windows' own OCR.
+- **`screen_shot`:** a picture of the agent's window for Claude. Off by default on your PC (`share_screenshots`), on in the office VM.
+- **Use cases with checkers:** expenses, real receipts (CORD v2, CC BY 4.0), a company research note, and Defuse It, a bomb-defusal game.
+- **Fixes:** the plugin finds its own Python on first run; keys go only to a window whose focus was verified; windows with the same title can be told apart; spreadsheet tabs; large file downloads from the VM.
+
+## 0.4.0 (2026-12-25): control panel, rules, Glimmer, voice
+
+- **Control panel** (`server/panel.py`, Start menu or `/ground-control:panel`): every setting in one window, with Show numbers for the work screen and Test buttons for the servers.
+- **Live settings file** (`server/gcconfig.py`, `%APPDATA%\ground-control\settings.json`): read on change, no restart. Environment variables still win; `.mcp.json` now passes them empty. `setup.ps1` moves old ones into the file.
+- **Rules first:** new `screen_do` tool runs plain one-step requests with no model call; `screen_find` skips the vision model for a single exact name match (`server/rules.py`).
+- **Glimmer planner:** `colleague --brain glimmer`; the default planner comes from the panel.
+- **Voice:** push-to-talk with whisper.cpp on one CPU thread, pasted where your cursor is, never Enter, never a confirmation (`server/voice.py`).
+- Tests: `test_rules`, `test_config` (precedence, panel), `test_voice` (synthesized speech, word for word), `mcp_screen_do` (dry run over stdio).
+
+## 0.3.0 (2026-12-22): side by side
+
+- **The agent works on its own window**, which need not be in focus, so you can keep using the PC. New `server/desk.py`.
+- **Direct actions** through UI Automation: click (Invoke, SelectionItem, Toggle, ExpandCollapse), double-click to open list items (Invoke), set a field (ValuePattern), scroll (ScrollPattern). Your mouse, keyboard, focus and clipboard are not used. Replies say `direct` or `real mouse/keyboard`.
+- **Real input waits for you:** keys, drags, `click_xy` and controls with no direct action wait until you have been idle for 2 s (`LOCAL_SCREEN_IDLE_S`). Then they give your focus and pointer back. `WAITING` if you stay busy.
+- `type` takes `n` (and `expect_name`) to fill a field directly.
+- `open_app` gives focus back to you. `switch` no longer takes focus. Unknown apps are no longer searched in Start.
+- **Ghost cursor** on the work screen (`LOCAL_SCREEN_GHOST`).
+- **Your mouse and typing never stop it.** `LOCAL_SCREEN_TAKEOVER` now defaults to `off`. Real-input steps take a 0.7 s gap in your activity and look for one for up to 2 minutes.
+- **Stop key is now Ctrl+Alt+Q** (was Esc Esc, which you press in other apps while working side by side). The agent cannot send it.
+- Live test `tests/live_side_by_side.py`: Calculator 7 x 6 = 42, all four presses direct.
+- Fix: the confirm dialog's input hooks failed on 64-bit Python (module handle declared as `int`), so every confirm was denied.
+
+## 0.2.0 (2026-12-22)
+
+**Safety, outside the model** (new `server/guard.py`):
+- **Work screen is required** when more than one monitor is connected. `LOCAL_SCREEN_MONITOR` now also takes `left`, `right` and `primary`. Before, with no setting, the agent followed the focused window to any screen.
+- Elements whose centre is on another screen are no longer listed. Every click and drag point is checked against the work screen just before it happens, and `x = 1` or `y = 1` stay on it. `scroll` parks the pointer on the work screen first. The Start-search fallback in `open_app` runs only from the work screen.
+- **Takeover:** moving the mouse on the work screen pauses the agent (`LOCAL_SCREEN_TAKEOVER`).
+- **Esc Esc stop**, which also aborts a drag in progress.
+- **Physical confirm** for `resume`, and optionally for every action (`LOCAL_SCREEN_CONFIRM=all`). Injected clicks and keys are dropped while the dialog is open.
+- **HUD** status strip on the work screen, hidden from capture, click-through (`LOCAL_SCREEN_HUD`).
+- **Dry-run mode** (`LOCAL_SCREEN_DRY_RUN=1`).
+
+**Other changes:**
+- New `resume` action.
+- `setup.ps1 -Monitor` takes `left` / `right` / `primary`, and warns when several screens are found and none is set.
+- `.mcp.json` passes all settings through to the server.
+- Documentation: `docs/configuration.md`, `docs/safety.md`, `docs/architecture.md`, `docs/troubleshooting.md`.
+- Tests: `tests/test_offline.py`, `tests/mcp_readonly.py`.
+
+## 0.1.x (2026-12-20 to 12-21)
+
+- `screen_look`, `screen_text`, `screen_find`, `screen_act`, using Windows UI Automation and a local vision model.
+- Refused purchase, send and delete clicks; refused close, lock and run keys.
+- `browse`, `switch`, `drag`, launch-by-program, screens numbered by position, demo URL typing, cooldown.

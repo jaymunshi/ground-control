@@ -1,0 +1,67 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 2463 >>
+stream
+BT /F2 17 Tf 46 784 Td (DEFUSE IT - FIELD MANUAL) Tj ET
+BT /F1 12 Tf 46 758 Td (Two modules. Disarm both before the timer reaches zero.) Tj ET
+BT /F1 12 Tf 46 737 Td (Two strikes and the device detonates. Each strike speeds up the timer.) Tj ET
+BT /F1 12 Tf 46 716 Td () Tj ET
+BT /F2 17 Tf 46 689 Td (1. READ THE STATUS PANEL) Tj ET
+BT /F1 12 Tf 46 663 Td (Status LED: count how many times it blinks before it pauses \(1, 2 or 3\).) Tj ET
+BT /F1 12 Tf 46 642 Td (Serial: note the LAST digit of the serial number.) Tj ET
+BT /F1 12 Tf 46 621 Td () Tj ET
+BT /F2 17 Tf 46 594 Td (2. MODULE A - WIRES \(cut exactly one\)) Tj ET
+BT /F1 12 Tf 46 568 Td (Left ends are numbered 1, 2, 3 ... from the top. Right ends are terminals) Tj ET
+BT /F1 12 Tf 46 547 Td (A, B, C ... from the top. The wires are tangled.) Tj ET
+BT /F1 12 Tf 46 526 Td (  1. Target terminal: if the LED blinks 3 times, the LAST terminal.) Tj ET
+BT /F1 12 Tf 46 505 Td (     Otherwise count the serial's last digit from A \(1 = A, 2 = B ...;) Tj ET
+BT /F1 12 Tf 46 484 Td (     0 counts as 10\); past the last terminal, keep counting from A.) Tj ET
+BT /F1 12 Tf 46 463 Td (  2. Trace the wire that ENDS at that terminal back to its left end.) Tj ET
+BT /F1 12 Tf 46 442 Td (  3. Cut it at its left end.) Tj ET
+BT /F1 12 Tf 46 421 Td (Example: 5 terminals, 1 blink, serial ends 7: A B C D E A B -> B.) Tj ET
+BT /F1 12 Tf 46 400 Td (B's wire starts at 4 -> cut wire 4.) Tj ET
+BT /F1 12 Tf 46 379 Td () Tj ET
+BT /F2 17 Tf 46 352 Td (3. MODULE B - KEYPAD) Tj ET
+BT /F1 12 Tf 46 326 Td (Work out the code from the word on the keypad display:) Tj ET
+BT /F1 12 Tf 46 305 Td (  1. Take its first 4 letters.) Tj ET
+BT /F1 12 Tf 46 284 Td (  2. Each letter's place in the alphabet, last digit only \(N = 14 -> 4\).) Tj ET
+BT /F1 12 Tf 46 263 Td (  3. Add the serial's last digit to each, last digit only \(7 + 5 -> 2\).) Tj ET
+BT /F1 12 Tf 46 242 Td (  4. If the LED blinks exactly 2 times, reverse the 4 digits.) Tj ET
+BT /F1 12 Tf 46 221 Td (Then press ENTER. A wrong code is a strike; press CLR to start over.) Tj ET
+BT /F1 12 Tf 46 200 Td (Example: NOVA, serial ends 2 -> 4 5 2 1 -> 6 7 4 3 -> enter 6743.) Tj ET
+BT /F1 12 Tf 46 179 Td () Tj ET
+BT /F1 12 Tf 46 158 Td (  A1  B2  C3  D4  E5  F6  G7  H8  I9  J10 K11 L12 M13) Tj ET
+BT /F1 12 Tf 46 137 Td (  N14 O15 P16 Q17 R18 S19 T20 U21 V22 W23 X24 Y25 Z26) Tj ET
+BT /F1 12 Tf 46 116 Td () Tj ET
+BT /F1 12 Tf 46 95 Td (Stay calm. Read twice, cut once.) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000002766 00000 n 
+0000002834 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+2909
+%%EOF

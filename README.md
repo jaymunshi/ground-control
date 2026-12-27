@@ -1,53 +1,98 @@
 # Ground Control
 
-**Skydive goes to the cloud. This stays on your laptop.**
+**Think Skydive, for Claude Code on Windows. Open source, and your screenshots stay on your PC by default.**
 
-Eyes and hands on your Windows desktop for Claude, with a **local** vision model. Claude plans; this plugin reads the screen and acts. Screenshots never leave your PC: they go only to a vision model on your own machine (tested with Meta's Muse Glimmer 1.5 on llama.cpp). Claude receives text.
+*Independent project, not affiliated with OpenAI or Anthropic.*
 
-## Tools
+Ground Control gives Claude Code eyes and hands on your Windows desktop. Claude plans the task. Ground Control reads the screen and does one action at a time. By default, screenshots stay on your PC: only your own vision model sees them, and Claude receives text (element names, window titles and page text).
+
+![A real run: receipts opened, a spreadsheet filled in, a chart and a summary](docs/media/receipts.gif)
+
+*A real run in the office VM, sped up, waits cut. One request plus written steps, six sample receipts, 6.4 minutes; a script then checked every number.*
+
+**Side by side:** you keep using your PC while the agent works on its own window on the work screen. Where an app allows it (most buttons, lists, tabs, check boxes, fields and scroll areas), the agent acts through UI Automation: your mouse, keyboard, focus and clipboard stay yours. When a step needs the real mouse or keyboard, it waits until you're idle, does the step, then gives your focus and pointer back. An orange ghost cursor on the work screen shows where it acts.
+
+It reads the screen through **Windows UI Automation**, the same tree that screen readers use. Each button, field, menu item and link comes with its real name and exact position, so the agent clicks `[12] Button: Save`, not a guessed pixel. The local vision model is used only when the tree does not help.
+
+## What it can do
 
 | Tool | What it does |
 |---|---|
-| `screen_look` | Foreground window title and its UI elements, numbered (Windows UI Automation, ~0.2 s, no model call). `contains` filters the list. `describe: true` adds a short description from the local model. |
-| `screen_text` | The page or document text of the foreground window (UI Automation, ~0.4 s). `contains` keeps only matching lines plus the lines after them: good for prices, ingredients and labels. |
-| `screen_find` | "Which element is the Save button?" answered by the local model from a screenshot with numbered boxes. |
-| `screen_act` | One action: click or double-click an element (checked against its expected name first, so a stale list never misclicks), click at a point, drag, type, a key combo, scroll, open an app, browse to a URL in one reused Edge window, wait. Returns the new element list. |
+| `screen_look` | The focused window's title and its UI elements, numbered. About 0.2 s, no model call. `contains` filters the list; `describe: true` adds a short description from the local model. |
+| `screen_text` | All readable text of the focused window (web page or document) in one call, about 0.4 s. `contains` keeps only the matching lines plus the 8 lines after each. |
+| `screen_find` | "Which element is the Save button?" The local model answers from a screenshot with numbered boxes. |
+| `screen_shot` | A picture of the agent's window for Claude, for things only pixels show. **Off by default** on your PC; you turn it on with the `share_screenshots` setting. It is on inside the office VM. |
+| `screen_do` | A plain one-step request ("open notepad") run from fixed rules, with no model call. |
+| `screen_act` | One action: `click`, `double_click`, `click_xy`, `drag`, `type`, `key`, `scroll`, `open_app`, `browse`, `switch`, `wait`, `resume`. The reply says whether it acted **direct** (no mouse) or with the **real mouse/keyboard**, and what changed on screen. |
 
-## Safety
+## Safety, in short
 
-- **No buying.** Clicks on checkout, place order, pay, buy now, add tip, payment method, change address and similar are refused, and blind clicks are refused on checkout or payment pages. The agent fills a cart; you place the order.
-- **No destructive keys.** Closing windows, delete, lock, run and similar combos are refused.
-- **`type` needs a focused text field**, so text never lands on a page by accident.
-- **Work screen lock.** Set `LOCAL_SCREEN_MONITOR=2` (for example) and the plugin reads and acts only on that monitor; anything on another screen is neither read nor touched, and new windows open there.
+All of these run in the server, outside the model. Nothing Claude sends can turn them off.
 
-Claude Code asks before each tool call unless you allow it. Moving the mouse into a screen corner aborts an action.
+- **One screen only.** With more than one monitor, you must pin a work screen. The agent reads, captures and clicks only on that screen. Parts of windows that hang over onto another screen are not listed and not clicked.
+- **Your mouse and typing never stop it.** A step that needs the real mouse or keyboard takes a short gap in your activity (0.7 s), does the one step, and gives your focus and pointer back.
+- **Press Ctrl+Alt+Q to stop it**, also in the middle of a drag. (Not Esc: you press Esc in other apps all the time.)
+- **Only a real click lets it go on.** To resume, Ground Control shows a dialog on the work screen. While that dialog is open, synthetic (injected) clicks and keys are dropped, so the agent cannot approve itself.
+- **No buying, sending or deleting.** Clicks on checkout, place order, pay, send, delete and similar are refused. So are close-window, delete, lock and run keys.
+- **Optional:** confirm every action with a real click (`LOCAL_SCREEN_CONFIRM=all`), or describe actions without doing them (`LOCAL_SCREEN_DRY_RUN=1`).
+- **Status strip.** A small HUD at the top of the work screen shows the state and the last action. Screen capture does not see it, and clicks pass through it.
 
-## Setup
+Full details: [docs/safety.md](docs/safety.md).
 
-1. A local OpenAI-compatible vision server. For example, llama.cpp b13559 or newer with Muse Glimmer 1.5:
+## Quick start
+
+1. **Start a local vision model** on an OpenAI-compatible server. For example, llama.cpp b13559 or newer:
    ```
-   llama-server -m Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf --mmproj mmproj-Muse-Glimmer-1.5-30B-INT4.gguf ^
-     -md dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf --spec-type draft-dflash --spec-draft-n-max 6 ^
-     -ngl 99 -fa on -c 32768 --jinja --image-max-tokens 1024 --port 8090
+   llama-server -m <model>.gguf --mmproj <mmproj>.gguf -ngl 99 -fa on -c 32768 --jinja --port 8090
    ```
-2. Python 3.11+, then from this folder:
+   Tested with Muse Glimmer 1.5 and Qwen4-35B-A3B. `screen_look`, `screen_text` and `screen_act` work without the model; only `screen_find` and `describe` need it.
+2. **Install the Python side** (Python 3.11+). From this folder:
    ```
-   powershell -ExecutionPolicy Bypass -File setup.ps1 -Monitor 2
+   powershell -ExecutionPolicy Bypass -File setup.ps1
    ```
-   This creates `.venv`, installs `server/requirements.txt`, sets `LOCAL_SCREEN_PYTHON` (and `LOCAL_SCREEN_MONITOR` if given) and checks the vision server. Leave out `-Monitor` to work on whichever screen has focus.
-3. If the vision server is not on port 8090, set `LOCAL_SCREEN_URL`.
-4. `claude --plugin-dir <this folder>`
+   This creates `.venv`, installs `server/requirements.txt`, sets `LOCAL_SCREEN_PYTHON` (the plugin also finds `.venv` by itself, so an old terminal is fine), adds Start-menu shortcuts and opens the **control panel**. Pick the work screen there (**Show numbers** puts a big number on each screen) and press **Save**.
+3. **Add the plugin to Claude Code:**
+   ```
+   /plugin marketplace add jaymunshi/ground-control
+   /plugin install ground-control@ground-control
+   ```
+   Or, from a clone: `claude --plugin-dir <this folder>`.
+4. **Restart Claude Code** so it picks up the new environment variables, then ask for a task, for example: *"Open Notepad on my work screen and type a shopping list."*
 
-Windows only. `screen_look` and `screen_act` work without the model; `screen_find` and `describe` need it.
+## Control panel
 
-## Install
+Start menu > **Ground Control panel**, or `/ground-control:panel` in Claude Code. One window for every setting: work screen, takeover, confirm, dry run, status strip, pace, rules, planner, the vision and Glimmer servers (each with a **Test** button) and the voice hotkey. Settings are saved to `%APPDATA%\ground-control\settings.json` and apply to the next action, no restart. A `LOCAL_SCREEN_*` environment variable still wins over the panel (the panel says when one is set).
 
-```
-/plugin marketplace add jaymunshi/ground-control
-/plugin install ground-control@ground-control
-```
+## Rules first
 
-Then set `LOCAL_SCREEN_PYTHON` (and `LOCAL_SCREEN_URL` if needed) as in Setup, and restart Claude Code.
+`screen_do("open notepad")`, `"go to example.com"`, `"press ctrl+s"`, `"type 'hello'"`, `"click Save"`, `"switch to Outlook"`, `"scroll down 3"`: plain one-step requests run from fixed rules, with no planner or vision call and the same refusals and confirmations as `screen_act`. Anything that needs judgment replies `NO RULE`. `screen_find` also answers without the vision model when exactly one element has the asked-for name.
+
+## Planners
+
+The colleague task runner (`colleague/colleague.py run --brain ...`) takes `claude` (your Claude Code login), `glimmer` (Glimmer on a GPU box on your network; the key is read from `~/.secrets/glimmer.env` and never logged) or `qwen` (llama.cpp on this PC). With `glimmer` or `qwen`, nothing goes to Anthropic. The default is the panel's **Planner**.
+
+## Office VM (optional)
+
+Give Claude its own Windows PC inside yours. The scripts in `vm/` build a Hyper-V machine with Ground Control in it, and `colleague/colleague.py` hands it a task: files go in, finished files come out, a script checks the result, and your mouse and keyboard stay yours. It needs Windows Pro or Enterprise, about 8 GB of free memory and 64 GB of disk. See [colleague/README.md](colleague/README.md); `colleague/usecases/` has tasks with their checkers (expenses, real receipts, a company research note, a bomb-defusal game).
+
+Claude sees pictures of the VM's screen when it asks for them, so put only files there that you would give to Claude.
+
+## Voice
+
+*New: transcription is tested, the hotkey and paste have had little live use.*
+
+Hold the push-to-talk hotkey (default Ctrl+Alt+Space), speak, release: whisper.cpp transcribes on this PC with one CPU thread and pastes the words where your cursor is, for example the Claude Code prompt. Enter is never pressed. Voice never confirms an action: confirmations stay a real click.
+Install once (about 157 MB): unzip `whisper-bin-x64.zip` from the [whisper.cpp releases](https://github.com/ggml-org/whisper.cpp/releases) to `%LOCALAPPDATA%\ground-control\whisper\bin` and put `ggml-base.en.bin` from [ggerganov/whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp) in `%LOCALAPPDATA%\ground-control\whisper`. Then **Start voice** in the panel, or Start menu > Ground Control voice.
+
+## Documentation
+
+- [Configuration](docs/configuration.md): every environment variable.
+- [Safety](docs/safety.md): what is refused, takeover and stop, physical confirm, and the limits.
+- [How it works](docs/architecture.md): the tools, the action loop and where the model is used.
+- [Troubleshooting](docs/troubleshooting.md): common messages and what to do.
+- [Changelog](CHANGELOG.md).
+
+Windows 10 and 11 only.
 
 ## Licence
 

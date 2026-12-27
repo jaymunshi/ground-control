@@ -1,0 +1,10 @@
+DEFUSE IT: play a browser bomb-defusal game with the screen tools. Inputs in your in/ folder (full path C:\gc\work\<task id>\in): index.html (the game) and manual.pdf (its field manual). This is a test of the screen tools: use screen_look, screen_text, screen_shot and screen_act. run_script only to READ files if you must; never read index.html's source or compute answers from it (a checker fails the run if a script opens index.html).
+
+1. READ THE MANUAL FIRST: open_app edge with the full path of manual.pdf and read it all with screen_text. Learn both modules before you start; you will not have time to re-read it during a round.
+2. Open the game: open_app edge with the full path of index.html, then key f11 so the game fills the screen. Press START. You then have 90 seconds.
+3. Read the panel: screen_text gives the serial number, the keypad word and how many times the status LED blinks. The wires are TANGLED: only the picture shows which left end (numbered 1-6) leads to which right terminal (A-F). Take screen_shot, find the target terminal from the manual, and trace the wire that ends there back to its left number. Look carefully where wires cross.
+4. Cut it: click the button "Cut wire N (colour)". Work out the keypad code from the manual, click the digit keys ("Key 6" ...) and then "Enter".
+5. Be quick: one screen_shot, then act; do not re-read the manual during the round.
+6. If it explodes (BOOM) or the time runs out, click AGAIN for a new round. At most 3 rounds. Stop after the first DEFUSED and leave the result on screen.
+7. Then write out/REPORT.md with file_put: for each round the serial, LED blinks, number of wires, target terminal, the wire you traced, the code, the result and the time left; and every place a screen tool failed, was slow or needed a second try.
+Never close windows. Never send, upload, buy or delete anything.

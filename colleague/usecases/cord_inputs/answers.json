@@ -1,0 +1,42 @@
+[
+ {
+  "file": "receipt-01.jpg",
+  "cord_test_row": 1,
+  "total_idr": 91000
+ },
+ {
+  "file": "receipt-02.jpg",
+  "cord_test_row": 6,
+  "total_idr": 46000
+ },
+ {
+  "file": "receipt-03.jpg",
+  "cord_test_row": 12,
+  "total_idr": 120000
+ },
+ {
+  "file": "receipt-04.jpg",
+  "cord_test_row": 13,
+  "total_idr": 51300
+ },
+ {
+  "file": "receipt-05.jpg",
+  "cord_test_row": 14,
+  "total_idr": 281435
+ },
+ {
+  "file": "receipt-06.jpg",
+  "cord_test_row": 15,
+  "total_idr": 63000
+ },
+ {
+  "file": "receipt-07.jpg",
+  "cord_test_row": 16,
+  "total_idr": 70000
+ },
+ {
+  "file": "receipt-08.jpg",
+  "cord_test_row": 19,
+  "total_idr": 176000
+ }
+]
