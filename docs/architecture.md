@@ -40,6 +40,8 @@ Each `screen_act` call:
 |---|---|
 | `server/screen_server.py` | The MCP server and its screen tools. |
 | `server/guard.py` | The safety layer: work-screen pin, optional takeover, stop-key watcher, confirm dialog with injected-input block, HUD, ghost cursor. |
+| `server/webguard.py` | The hard stop: no downloads from web pages, no opening of programs, scripts, archives or macro files. |
+| `server/jobs.py` | Saved jobs (experimental): the job file, its blanks, and matching a recorded control to the screen. |
 | `server/desk.py` | Side by side: the agent window, direct UI Automation actions, real input borrowed while the user is idle. |
 | `.mcp.json` | How Claude Code starts the server, and which environment variables it passes. |
 | `setup.ps1` | Creates the venv, installs packages, sets user variables. |

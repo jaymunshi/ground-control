@@ -24,6 +24,7 @@ It reads the screen through **Windows UI Automation**, the same tree that screen
 | `screen_shot` | A picture of the agent's window for Claude, for things only pixels show. **Off by default** on your PC; you turn it on with the `share_screenshots` setting. It is on inside the office VM. |
 | `screen_do` | A plain one-step request ("open notepad") run from fixed rules, with no model call. |
 | `screen_act` | One action: `click`, `double_click`, `click_xy`, `drag`, `type`, `key`, `scroll`, `open_app`, `browse`, `switch`, `wait`, `resume`. The reply says whether it acted **direct** (no mouse) or with the **real mouse/keyboard**, and what changed on screen. |
+| `job_record`, `job_save`, `job_list`, `job_run` | *Experimental.* Do a job once, save it, then replay it with new values and no model call. See [Saved jobs](#saved-jobs-experimental). |
 
 ## Safety, in short
 
@@ -34,6 +35,7 @@ All of these run in the server, outside the model. Nothing Claude sends can turn
 - **Press Ctrl+Alt+Q to stop it**, also in the middle of a drag. (Not Esc: you press Esc in other apps all the time.)
 - **Only a real click lets it go on.** To resume, Ground Control shows a dialog on the work screen. While that dialog is open, synthetic (injected) clicks and keys are dropped, so the agent cannot approve itself.
 - **No buying, sending or deleting.** Clicks on checkout, place order, pay, send, delete and similar are refused. So are close-window, delete, lock and run keys.
+- **No downloads, no programs.** It refuses to download files from web pages, or to open programs, scripts, archives and macro files. If a page starts a download anyway, the agent stops and tells you.
 - **Optional:** confirm every action with a real click (`LOCAL_SCREEN_CONFIRM=all`), or describe actions without doing them (`LOCAL_SCREEN_DRY_RUN=1`).
 - **Status strip.** A small HUD at the top of the work screen shows the state and the last action. Screen capture does not see it, and clicks pass through it.
 
@@ -97,6 +99,35 @@ Start menu > **Ground Control panel**, or `/ground-control:panel` in Claude Code
 ## Rules first
 
 `screen_do("open notepad")`, `"go to example.com"`, `"press ctrl+s"`, `"type 'hello'"`, `"click Save"`, `"switch to Outlook"`, `"scroll down 3"`: plain one-step requests run from fixed rules, with no planner or vision call and the same refusals and confirmations as `screen_act`. Anything that needs judgment replies `NO RULE`. `screen_find` also answers without the vision model when exactly one element has the asked-for name.
+
+## Saved jobs (experimental)
+
+Let the model work a job out once. After that, replay it with new values and **no model call**.
+
+1. *"Record this as a job called add contact: open the form, add Ann Example from Acme, tick Newsletter, choose Customer."* The agent does the job once and saves it, with the name, company and choice as blanks.
+2. *"Run add contact for Bo Sample at Globex, Lead."*
+3. *"Run add contact for every row in this sheet."* It checks the result after each row and stops at the first one that is not right.
+
+A replay finds each control by its name and type, waits for it, and **stops when the screen is not as recorded**. It never guesses. Then the model, or you, can do that step and carry on from the next one.
+
+**How fast?** The same job, the same machine, middle result of several runs. A script checked every result.
+
+| Job | Claude, step by step | Replay |
+|---|---|---|
+| Fill in one web form | 38 s (3 runs) | 4.3 s (9 runs) |
+| Fill in ten web forms | 154 s (3 runs) | 51 s (3 runs) |
+| Fill in a spreadsheet, add the total, save it | 44 s (3 runs) | 16 s (6 runs) |
+
+Measured on 2026-12-27 in the office VM with Claude Opus 5.6, on a small test form served by the VM itself. The replay was started directly; asking Claude in plain English to start it adds about 10 seconds. Real websites are slower.
+
+**Good to know**
+
+- **What you type is saved as plain text** in `%APPDATA%\ground-control\jobs`: names, amounts, addresses. Anyone who can open your Windows account can read it. Password fields are never saved; the replay stops there for you to type.
+- Every step goes through the same checks and refusals as a normal action. With confirm on, one **Allow** covers the whole job. On a web page, buttons such as Save or Submit ask for **Allow** every time, in every row.
+- It needs controls that Windows can name. `click_xy` and drawing cannot be replayed.
+- When an app or website changes, the job stops at that step. Record it again; it does not repair itself yet.
+- Follow the rules of the websites you use. It does not get around logins, CAPTCHAs or bot checks.
+- To delete a job, delete its file.
 
 ## Planners
 

@@ -134,7 +134,10 @@ def owned_windows(h: int | None) -> set:
 
     def each(w, _):
         try:
-            if win32gui.GetWindow(w, win32con.GW_OWNER) == h and _usable(w):
+            # a title bar: tooltips and key hints are owned and titled too ("PopupHost"), and were taken for
+            # a dialog, so the agent looked at the hint instead of the app (12-27)
+            bar = win32gui.GetWindowLong(w, win32con.GWL_STYLE) & win32con.WS_CAPTION == win32con.WS_CAPTION
+            if bar and win32gui.GetWindow(w, win32con.GW_OWNER) == h and _usable(w):
                 out.add(w)
         except Exception:  # window vanished
             pass
@@ -232,11 +235,13 @@ def direct_click(el, double: bool = False) -> str | None:
     if ctype in ("ListItem", "TabItem", "TreeItem", "DataItem", "RadioButton") and \
             _try(lambda: el.iface_selection_item.Select()):
         if _selected(el):
+            if ctype == "ListItem" and _is_web():
+                _close_list(el)
             return "Select"
         return None   # Select reported success but changed nothing (Calc sheet tabs): use the real mouse
     if ctype in ("CheckBox",) and _try(lambda: el.iface_toggle.Toggle()):
         return "Toggle"
-    if _try(lambda: el.iface_invoke.Invoke()):
+    if ctype != "ComboBox" and _try(lambda: el.iface_invoke.Invoke()):
         return "Invoke"
     if ctype in ("ComboBox", "MenuItem", "SplitButton", "TreeItem"):
         state = None
@@ -249,6 +254,43 @@ def direct_click(el, double: bool = False) -> str | None:
         op = (lambda: el.iface_expand_collapse.Collapse()) if state == 1 else (lambda: el.iface_expand_collapse.Expand())
         return "ExpandCollapse" if _try(op) else None
     return None
+
+
+def _is_web() -> bool:
+    h = agent_hwnd()
+    try:
+        return bool(h) and win32gui.GetClassName(h).startswith(("Chrome_WidgetWin", "MozillaWindowClass"))
+    except Exception:  # window gone
+        return False
+
+
+def pick_only(el) -> bool:
+    """A web page's drop-down list (<select>): it opens directly. A search box that suggests answers is a ComboBox
+    too, but holds editable text and needs the focus a real click gives it."""
+    if not _is_web():
+        return False
+    try:
+        el.iface_expand_collapse.CurrentExpandCollapseState
+    except Exception:  # cannot be opened directly
+        return False
+    try:
+        el.iface_text.DocumentRange
+        return False
+    except Exception:  # no editable text
+        return True
+
+
+def _close_list(el) -> None:
+    """After picking an item in a web drop-down: the list stays open until it is closed."""
+    for _ in range(3):
+        try:
+            el = el.parent()
+            if el.element_info.control_type == "ComboBox":
+                if el.iface_expand_collapse.CurrentExpandCollapseState == 1:
+                    el.iface_expand_collapse.Collapse()
+                return
+        except Exception:  # no parent or no pattern
+            return
 
 
 def _is_libreoffice() -> bool:

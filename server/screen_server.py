@@ -35,7 +35,9 @@ from pywinauto import Desktop
 import desk
 import gcconfig
 import guard
+import jobs
 import rules
+import webguard
 
 def _vision_url() -> str:
     return gcconfig.get("url").rstrip("/") + "/v1/chat/completions"
@@ -82,6 +84,7 @@ def _setting_float(name: str) -> float:
     except ValueError:
         return 0.0
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+EDGE_A11Y = "--force-renderer-accessibility"   # else the first page after a cold start lists no page controls (12-27)
 
 
 def _work_monitor() -> dict:
@@ -101,8 +104,13 @@ MIN_APP_W, MIN_APP_H = 400, 300  # smaller new windows are pop-ups: not moved, n
 def _top_windows() -> dict:
     """Visible top-level windows with a title: handle -> wrapper."""
     out = {}
-    for w in Desktop(backend="win32").windows():
+    from pywinauto.controls.hwndwrapper import HwndWrapper
+    import win32gui
+    handles = []
+    win32gui.EnumWindows(lambda h, _: handles.append(h) or True, None)
+    for h in handles:   # one by one: Desktop().windows() fails as a whole when any window closes meanwhile (12-27)
         try:
+            w = HwndWrapper(h)
             if w.is_visible() and w.window_text() and not desk.own_window(w.handle) and not desk.cloaked(w.handle):
                 out[w.handle] = w
         except Exception:  # window vanished while listing
@@ -168,6 +176,9 @@ def _window_exe(h: int) -> str:
         ctypes.windll.kernel32.CloseHandle(hp)
 
 
+EXPECT: dict = {}   # in a replay: the recorded window an open step ended on, so the splash wait can end early
+
+
 def _launch_on_work_monitor(launch, exe: str | None = None) -> str:
     """Run launch(), wait for NEW top-level windows, move them to the work monitor and focus the last one.
     Never moves a window that existed before the launch. With exe set, only windows of that program are moved
@@ -185,7 +196,9 @@ def _launch_on_work_monitor(launch, exe: str | None = None) -> str:
     # Keep watching after the first window: apps like Excel show a splash, then open their real window
     # (often maximized on the screen they last used). Move every new window, un-maximizing it first.
     while time.time() - t0 < NEW_WINDOW_WAIT_S and (settle_until is None or time.time() < settle_until):
-        time.sleep(0.5)
+        if last is not None and EXPECT and _is_expected(last.handle):
+            break
+        time.sleep(0.2 if EXPECT else 0.5)
         for h, w in _top_windows().items():
             if h in before or h in moved:
                 continue
@@ -195,7 +208,9 @@ def _launch_on_work_monitor(launch, exe: str | None = None) -> str:
                 continue
             try:
                 left, top, right, bottom = win32gui.GetWindowRect(h)
-                if right - left < MIN_APP_W or bottom - top < MIN_APP_H:
+                small = right - left < MIN_APP_W or bottom - top < MIN_APP_H
+                # a small window with a minimize button is an app (Calculator at 100% scale is 336 wide, 12-27)
+                if small and not win32gui.GetWindowLong(h, win32con.GWL_STYLE) & win32con.WS_MINIMIZEBOX:
                     continue  # a pop-up or bubble (e.g. Edge's "Translate page?"), not the app's window
             except Exception:  # window vanished
                 continue
@@ -223,6 +238,14 @@ def _launch_on_work_monitor(launch, exe: str | None = None) -> str:
         except Exception:  # Windows can refuse; the user clicks their window
             pass
     return f"new window '{title}' on the work screen"
+
+
+def _is_expected(h: int) -> bool:
+    import win32gui
+    try:
+        return (_window_exe(h), _plain_title(win32gui.GetWindowText(h))) == (EXPECT["exe"], _plain_title(EXPECT["title"]))
+    except Exception:  # window closed
+        return False
 
 
 def _monitor() -> dict:
@@ -656,8 +679,6 @@ OPEN_WITH = {"edge": EDGE, "microsoft edge": EDGE, "paint": "mspaint.exe", "mspa
              "notepad": "notepad.exe", "calc": LO + "scalc.exe", "libreoffice calc": LO + "scalc.exe",
              "writer": LO + "swriter.exe", "libreoffice writer": LO + "swriter.exe", "photos": "photos",
              "file explorer": "explorer.exe", "explorer": "explorer.exe"}
-NEVER_OPEN = (".exe", ".bat", ".cmd", ".com", ".ps1", ".vbs", ".js", ".jse", ".wsf", ".msi", ".lnk", ".scr", ".hta",
-              ".reg", ".cpl", ".url")
 
 
 def _open_file(app: str, path: str) -> str:
@@ -674,13 +695,14 @@ def _open_file(app: str, path: str) -> str:
         return f"open_app {app} at {full} ({res})"
     if not os.path.isfile(full):
         return f"NOT DONE: no such file {full}"
-    if full.lower().endswith(NEVER_OPEN):
-        return "REFUSED: programs and scripts are never opened; documents and pictures only"
+    bad = webguard.refused_file(full)
+    if bad:
+        return bad
     if exe == "photos":
         launch = lambda: os.startfile("ms-photos:viewer?fileName=" + full)  # noqa: E731,S606  a document, not a program
         proc = None
     else:
-        args = [exe, "--new-window", full] if exe == EDGE else [exe, full]
+        args = [exe, "--new-window", EDGE_A11Y, full] if exe == EDGE else [exe, full]
         launch = lambda: subprocess.Popen(args)  # noqa: E731,S603  allowlisted app, checked document
         proc = "msedge.exe" if exe == EDGE else LAUNCH_EXE.get(exe)
     res = _launch_on_work_monitor(launch, proc)
@@ -697,7 +719,7 @@ def _open_app(app: str) -> str:
     target = APPS.get(key) or (app.strip() if key.startswith(("http://", "https://", "ms-settings:", "about:blank")) else None)
     if key.startswith(("http://", "https://", "about:blank")) and os.path.exists(EDGE):
         m = _work_monitor()
-        args = [EDGE, "--new-window"]
+        args = [EDGE, "--new-window", EDGE_A11Y]
         if m is not None:
             args += [f"--window-position={m['left'] + 40},{m['top'] + 40}",
                      f"--window-size={m['width'] - 80},{m['height'] - 120}"]
@@ -743,10 +765,28 @@ def _browse(url: str) -> str:
     return _open_app(url).replace("open_app", "browse", 1)
 
 
+def _page_id():
+    """Identity of the web page shown in the agent window: a new page, or the same one reloaded, gets a new one."""
+    try:
+        for el in desk.agent_root().descendants(control_type="Document"):
+            return tuple(el.element_info.runtime_id)
+    except Exception:  # window busy or closed
+        pass
+    return None
+
+
 def _type_url(url: str) -> str:
+    before = _page_id() if EXPECT else None
     with desk.real_input(desk.agent_hwnd()):
         res = _type_url_keys(url)
-    time.sleep(3.0)  # page load, after the user's focus is back
+    end = time.time() + JOB_WAIT_S
+    while before and time.time() < end:   # in a replay: wait for the new page, so nothing goes into the old one
+        time.sleep(0.15)
+        if _page_id() not in (None, before):
+            time.sleep(0.3)
+            return res
+    if not before:
+        time.sleep(3.0)  # page load, after the user's focus is back
     return res
 
 
@@ -780,7 +820,7 @@ def _describe(action: str, n, expect_name, text, keys, x, y, app, dy, path) -> s
     return f"{action} {detail}".strip()[:120]
 
 
-def _gate(action: str, summary: str) -> str | None:
+def _gate(action: str, summary: str, allowed: bool = False) -> str | None:
     """Checks that run before every action, outside the model. None = go ahead."""
     if action == "resume":
         return None
@@ -793,7 +833,7 @@ def _gate(action: str, summary: str) -> str | None:
     if action not in ("open_app", "browse", "wait", "switch") and not _on_work_monitor():
         return ("NOT DONE: there is no window on the work screen (LOCAL_SCREEN_MONITOR). "
                 "Use open_app, browse or switch, or ask the user to move a window there.")
-    if gcconfig.get("confirm").lower() == "all" and action != "wait":
+    if gcconfig.get("confirm").lower() == "all" and action != "wait" and not allowed:
         if not guard.confirm(f"Allow this action?\n\n{summary}"):
             return "DENIED: the user did not click Allow (or no one was there within 60 s); nothing was done"
     return None
@@ -842,12 +882,69 @@ LAST_FAIL = {"t": 0.0, "what": ""}
 BATCH_GAP_S = 1.0   # a model needs longer than this to read a reply: anything sooner was sent with the failed step
 
 
+HIT = {"copy": None}                  # the control the current step acts on, read before acting (for recording)
+STEP = {"owner": None, "before": set()}   # the replayed step before this one: a dialog it opened becomes the window
+
+
+def _id(ref) -> str:
+    try:
+        return ref.element_info.automation_id or ""
+    except Exception:  # gone
+        return ""
+
+
+def _control(ref) -> dict | None:
+    if ref is None:
+        return None
+    try:
+        info = ref.element_info
+        try:
+            password = bool(info.element.CurrentIsPassword)
+        except Exception:  # cannot tell
+            password = False
+        return {"name": (info.name or "").strip()[:60], "type": info.control_type or "", "id": _id(ref),
+                "password": password, "state": _tick(ref, info.control_type or "")}
+    except Exception:  # gone
+        return None
+
+
+def _mark(ref) -> None:
+    """Remember the control before acting: Save closes its dialog, and then the name reads as '' (12-27)."""
+    if jobs.REC["name"]:
+        HIT["copy"] = _control(ref)
+
+
+def _window_id() -> dict:
+    h = desk.agent_hwnd()
+    return {"exe": _window_exe(h) if h else "", "title": _window_title() if h else ""}
+
+
+WATCH = {"had": None, "since": 0.0, "until": 0.0}   # Downloads as it was before the last browser step
+WATCH_S = 5.0   # a file that appears this soon after a browser step counts as started by it
+
+
+def _download_stop() -> str | None:
+    """A page can start a download from any button: stop, and leave the file to the user."""
+    if WATCH["had"] is None:
+        return None
+    got = webguard.new_downloads(WATCH["had"], since=WATCH["since"], until=WATCH["until"])
+    if not got:
+        return None
+    WATCH["had"] = None
+    why = (f"STOPPED: a file appeared in Downloads during a browser step ({', '.join(got)[:120]}). Do not open it. "
+           "Tell the user: they decide what to do with it, and can let you continue (resume).")
+    guard.CONTROL.set("stopped", why)
+    return why
+
+
 def _run_action(action, n=None, expect_name=None, text=None, keys=None, x=None, y=None, app=None, dy=None,
-                seconds=None, path=None) -> str:
-    """screen_act's checked path, shared with screen_do: describe, gate, dry run, act, then the delta."""
+                seconds=None, path=None, job: bool = False) -> str:
+    """screen_act's checked path, shared with screen_do and job_run: describe, gate, dry run, act, then the delta.
+    job: a replayed step. The user allowed the whole job, and the next step waits for its own control, so there
+    is no fixed pause and no element list."""
     guard.start()
     summary = _describe(action, n, expect_name, text, keys, x, y, app, dy, path)
-    blocked = _gate(action, summary)
+    blocked = (None if action == "resume" else _download_stop()) or _gate(action, summary, job)
     if blocked:
         return blocked
     if action == "resume":
@@ -859,6 +956,9 @@ def _run_action(action, n=None, expect_name=None, text=None, keys=None, x=None, 
                 "at the screen, then send the next step on its own.")
     owner = desk.agent_hwnd() if action not in ("switch", "open_app", "browse") else None
     before = desk.owned_windows(owner)
+    had, began = webguard.download_names(), time.time()
+    HIT["copy"] = None
+    window = _window_id() if jobs.REC["name"] and not job else {}
     try:
         done = _act(action, n, expect_name, text, keys, x, y, app, dy, seconds, path)
     except desk.Busy as exc:
@@ -871,11 +971,22 @@ def _run_action(action, n=None, expect_name=None, text=None, keys=None, x=None, 
         guard.hud_update(summary)
     if not done.startswith("DONE: "):
         return done
-    time.sleep(0.8 if action != "open_app" else 2.0)
+    time.sleep(0.15 if job else 0.8 if action != "open_app" else 2.0)
+    if action not in ("wait", "scroll") and _where().startswith("browser"):
+        WATCH.update(had=had, since=began - 0.5, until=time.time() + WATCH_S)
+    late = _download_stop()
+    if late:
+        return late
+    if job:
+        STEP.update(owner=owner, before=before)
+        return done
     new = desk.owned_windows(owner) - before if owner else set()
     if new and desk.STATE.get("hwnd") == owner:
         desk.adopt_dialog(sorted(new)[0], owner)   # act on the dialog this step opened until it closes
     elements, title = _elements()
+    if jobs.REC["name"]:
+        jobs.add(action, {"text": text, "keys": keys, "app": app, "dy": dy, "seconds": seconds}, HIT["copy"],
+                 window, _window_id())
     return f"{done}\n\n{_delta(elements, title)}"
 
 
@@ -903,8 +1014,109 @@ def screen_do(request: str) -> str:
     return _run_action(**step)
 
 
+def _where() -> str:
+    """'browser', 'browser save' (its Save dialog), 'explorer' or '': which hard-stop checks apply."""
+    import win32gui
+    h = desk.agent_hwnd()
+    if not h:
+        return ""
+    exe = _window_exe(h)
+    try:
+        cls, title = win32gui.GetClassName(h), win32gui.GetWindowText(h)
+    except Exception:  # window gone
+        return ""
+    if exe in webguard.BROWSERS:
+        return "browser save" if cls == "#32770" and title.lower().startswith("save") else "browser"
+    return "explorer" if exe == "explorer.exe" and cls in ("CabinetWClass", "ExploreWClass") else ""
+
+
+def _link(ref) -> tuple[str, str]:
+    """(name, link address) of a UIA element; a link's text or picture answers for the link around it."""
+    name, el = "", ref
+    for _ in range(4):
+        try:
+            info = el.element_info
+            name = name or (info.name or "")
+            if info.control_type == "Hyperlink":
+                return info.name or name, el.iface_value.CurrentValue or ""
+            if info.control_type in ("Document", "Window", "Pane"):
+                break
+            el = el.parent()
+        except Exception:  # no ValuePattern or no parent
+            break
+    return name, ""
+
+
+def _focused():
+    try:
+        from pywinauto.controls.uiawrapper import UIAWrapper
+        from pywinauto.uia_defines import IUIA
+        from pywinauto.uia_element_info import UIAElementInfo
+        return UIAWrapper(UIAElementInfo(IUIA().iuia.GetFocusedElement()))
+    except Exception:  # nothing focused
+        return None
+
+
+def _at(x: float, y: float):
+    try:
+        return Desktop(backend="uia").from_point(*_xy(_monitor(), x, y))
+    except Exception:  # nothing readable there
+        return None
+
+
+def _hard_stop(action, text=None, keys=None, x=None, y=None) -> str | None:
+    """Downloads and programs: refused whatever the settings say. Clicks on listed elements: _click_stop."""
+    if action == "browse" or (action == "open_app" and (text or "").lower().startswith(("http://", "https://"))):
+        return webguard.refused_url(text) if text else None
+    if action not in ("click_xy", "type", "key"):
+        return None
+    where, combo = _where(), (keys or "").lower().replace(" ", "")
+    if where == "browser save":
+        return None if combo in ("esc", "escape") else f"REFUSED: this is the browser's Save dialog. {webguard.WHY}"
+    if where == "browser":
+        if action == "type":
+            return webguard.typed_in_browser(text or "")
+        if combo in webguard.SAVE_KEYS:
+            return f"REFUSED: {combo} in a browser saves or opens files. {webguard.WHY}"
+        ref = None
+        if action == "click_xy" and x is not None and y is not None:
+            ref = _at(x, y)
+        elif combo.split("+")[-1] in ("enter", "return", "space"):
+            ref = _focused()
+        return webguard.refused_control(*_link(ref)) if ref is not None else None
+    if where == "explorer":
+        if action == "type":
+            return webguard.typed_in_explorer(text or "")
+        if combo in ("enter", "return") and not desk.win32_focus_is_edit(desk.agent_hwnd()) \
+                and _focused_type() not in TYPEABLE:
+            return webguard.refused_open(desk.agent_hwnd())
+    return None
+
+
+def _click_stop(el: dict, double: bool) -> str | None:
+    """The same hard stop for a click on a listed element."""
+    where = _where()
+    if where == "browser save":
+        return None if el["name"].lower() in ("cancel", "close") else \
+            f"REFUSED: this is the browser's Save dialog; only Cancel is allowed. {webguard.WHY}"
+    if where == "browser":
+        name, url = _link(el["ref"])
+        return webguard.refused_control(el["name"] or name, url)
+    if where == "explorer":
+        full = (el["ref"].element_info.name or "").strip()   # the list shortens names to 60 characters
+        if double and el["type"] in ("ListItem", "DataItem", "TreeItem"):
+            return webguard.refused_open(desk.agent_hwnd(), full)
+        if el["type"] in ("MenuItem", "Button", "SplitButton") and \
+                re.match(r"(open|run|install|extract|edit|mount|merge)\b", full, re.I):
+            return webguard.refused_open(desk.agent_hwnd())
+    return None
+
+
 def _act(action, n, expect_name, text, keys, x, y, app, dy, seconds, path) -> str:
     """Carry out one checked action. Returns 'DONE: ...' or a NOT DONE / REFUSED / STOPPED / WAITING reason."""
+    stop = _hard_stop(action, text or (app if action in ("browse", "open_app") else None), keys, x, y)
+    if stop:
+        return stop
     if action in ("click", "double_click"):
         return _click(n, expect_name, action == "double_click")
     if action in ("click_xy", "drag") and any(w in _window_title().lower() for w in ("checkout", "payment")):
@@ -967,6 +1179,10 @@ def _click(n, expect_name, double: bool) -> str:
     el, err = _target(n, expect_name)
     if err:
         return err if err.startswith("REFUSED") else f"NOT DONE: {err}"
+    _mark(el["ref"])
+    stop = _click_stop(el, double)
+    if stop:
+        return stop
     cx, cy = (el["rect"][0] + el["rect"][2]) // 2, (el["rect"][1] + el["rect"][3]) // 2
     bad = _off_screen([(cx, cy)])
     if bad:
@@ -975,7 +1191,8 @@ def _click(n, expect_name, double: bool) -> str:
     guard.ghost(cx, cy)
     if el["type"] in TYPEABLE:
         desk.STATE["field"] = (desk.agent_hwnd(), el["ref"])   # where a later type goes
-    via = desk.direct_click(el["ref"], double) if el["type"] not in TYPEABLE else None
+    pick_only = el["type"] == "ComboBox" and desk.pick_only(el["ref"])   # a drop-down one cannot type in
+    via = desk.direct_click(el["ref"], double) if el["type"] not in TYPEABLE or pick_only else None
     if via:
         return f"DONE: {what} [{n}] {el['type']} '{el['name']}' (direct: {via}, your mouse untouched)"
     with desk.real_input(desk.agent_hwnd()):
@@ -996,6 +1213,10 @@ def _type(text, n, expect_name) -> str:
         field, el_rect = el["ref"], el["rect"]
     elif desk.STATE.get("field") and desk.STATE["field"][0] == h:
         field = desk.STATE["field"][1]
+    if field is not None:
+        _mark(field)
+    if field is not None and desk.pick_only(field):
+        return "NOT DONE: that is a drop-down list, not a text field: click it, then click the item in the new list"
     multi = "\t" in text or "\n" in text          # TSV for spreadsheets
     keyboard = desk.set_value_unreliable()       # dialogs and LibreOffice may ignore a direct set
     if field is not None and not multi and not keyboard and desk.direct_type(field, text):
@@ -1111,6 +1332,209 @@ def _drag(path) -> str:
             pyautogui.mouseUp()
     guard.ghost(*px[-1], click=False)
     return f"DONE: drag through {len(px)} points (real mouse)"
+
+
+# ---------------------------------------------------------------- saved jobs: learn once, replay with no model call
+JOB_WAIT_S = 10.0    # how long a replayed step waits for its window and control
+
+
+def _plain_title(title: str) -> str:
+    """A window title without the parts that vary between runs (unsaved marks, Edge's tab count and profile)."""
+    t = re.sub(r" and \d+ more pages?| - (Personal|Work|Profile \d+) - Microsoft.*Edge$", "", title)
+    t = re.sub(r"\b(Untitled|Document|Book|Presentation)( ?)\d+", r"\1", t)   # new windows are numbered
+    return re.sub(r"^[*\u2022\s]+|[*\s]+$", "", t)
+
+
+def _await_step(step: dict) -> tuple[dict | None, str]:
+    """Wait until the screen is as recorded for this step. Returns the screen_act arguments, or why not."""
+    args = {"action": step["action"], **{k: step[k] for k in jobs.ARGS if k in step}}
+    if step["action"] in ("open_app", "browse", "switch", "wait"):
+        return args, ""
+    why, end, pause = "", time.time() + JOB_WAIT_S, 0.1
+    while True:
+        owner = STEP["owner"]
+        if owner and desk.STATE.get("hwnd") == owner:
+            new = desk.owned_windows(owner) - STEP["before"]
+            if new:
+                desk.adopt_dialog(sorted(new)[0], owner)
+        now, want = _window_id(), step["window"]
+        if now["exe"] != want["exe"]:
+            why = f"the window is {now['exe'] or 'missing'} '{now['title'][:60]}', not {want['exe']}"
+        elif step.get("target"):
+            elements, _ = _elements(None, MAX_FILTERED)
+            same = [e for e in elements if (e["name"], e["type"]) == (step["target"]["name"], step["target"]["type"])]
+            if len(same) > 1:
+                for e in same:
+                    e["id"] = _id(e["ref"])
+            n, why = jobs.match(step["target"], elements)
+            if n is not None and jobs.already(step["target"], elements[n]):
+                return {}, ""
+            if n is not None:
+                return {**args, "n": n, "expect_name": _row(elements[n]) if len(same) > 1 else elements[n]["name"]}, ""
+        elif _plain_title(now["title"]) == _plain_title(want["title"]):
+            return args, ""
+        else:
+            why = f"the window title is '{now['title'][:60]}', not '{want['title'][:60]}'"
+        if time.time() >= end or guard.CONTROL.stopped():
+            return None, why
+        time.sleep(pause)
+        pause = min(pause * 1.5, 0.6)
+
+
+def _job_check(check: str | None, last: dict) -> str | None:
+    """After the last step: the check text is on the screen, or the window is the recorded one."""
+    end = time.time() + JOB_WAIT_S
+    while True:
+        elements, title = _elements(None, MAX_FILTERED)
+        if check:
+            if check in title or any(check in e["name"] for e in elements):
+                return None
+            why = f"'{check}' is not on the screen (the window is '{title[:60]}')"
+        else:
+            now = _window_id()
+            if (now["exe"], _plain_title(now["title"])) == (last["exe"], _plain_title(last["title"])):
+                return None
+            why = f"the window is '{now['title'][:60]}', not '{last['title'][:60]}'"
+        if time.time() >= end:
+            return why
+        time.sleep(0.3)
+
+
+@mcp.tool()
+def job_record(name: str) -> str:
+    """Start recording a job so it can be replayed later with no model. Then do the job once with screen_act /
+    screen_do, using named controls (click_xy and drag cannot be replayed). Finish with job_save. Steps that fail
+    are not recorded. name: letters, digits, spaces, - and _. An empty name cancels the recording."""
+    if not name.strip():
+        jobs.REC.update(name=None, steps=[])
+        return "DONE: recording cancelled; nothing was saved"
+    if jobs.file_of(name) is None:
+        return "NOT DONE: use letters, digits, spaces, - and _ (max 60)"
+    jobs.REC.update(name=name.strip(), steps=[])
+    return f"DONE: recording '{name.strip()}'. Do the job now, starting with open_app, browse or switch; then job_save"
+
+
+@mcp.tool()
+def job_save(blanks: dict[str, str] | None = None, check: str | None = None, replace: bool = False,
+             fixed: bool = False) -> str:
+    """Save the recorded job. blanks: EVERY value that can differ next time (names, dates, amounts, choices picked in
+    lists or radio buttons, file names), as {"company": "Acme", "region": "West"}: that text becomes a blank
+    everywhere in the steps, and job_run fills it in. Without blanks a replay enters this same data again. fixed: true
+    only for a job that must do exactly the same every time. check: text that must be on the screen when the job worked (it may contain
+    blank values); always give one if you can. replace: overwrite a saved job of the same name, only when the user
+    agreed. Passwords are never saved."""
+    name = jobs.REC["name"]
+    if not name:
+        return "NOT DONE: nothing is being recorded; start with job_record"
+    if os.path.exists(jobs.file_of(name)) and not replace:
+        return f"NOT DONE: a job named '{name}' exists; ask the user, then call again with replace=true"
+    if not blanks and not fixed:
+        used = "; ".join(jobs.line(s) for s in jobs.REC["steps"])
+        return ("NOT DONE: no blanks given, so every replay would enter the same data again. Call job_save again with "
+                f"blanks for each value that can change, or fixed=true if nothing ever does. Steps: {used[:900]}")
+    job, bad = jobs.build(name, jobs.REC["steps"], blanks, check)
+    if bad:
+        return f"NOT DONE: {bad}"
+    if check and _job_check(check, {}):
+        return f"NOT DONE: the check text '{check}' is not on the screen now, so it could never pass"
+    path = jobs.save(job)
+    jobs.REC.update(name=None, steps=[])
+    steps = "\n".join(f"{i}. {jobs.line(s)}" for i, s in enumerate(job["steps"], 1))
+    return f"DONE: saved {len(job['steps'])} steps to {path}\n{steps}"
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=True))
+def job_list() -> str:
+    """The saved jobs, with the values each one needs and its number of steps."""
+    out = []
+    for n in jobs.names():
+        job, bad = jobs.load(n)
+        out.append(f"{n}: {bad}" if bad else f"{n}: {len(job['steps'])} steps; values: "
+                   + (", ".join(f"{k} (last: {v})" for k, v in job["blanks"].items()) or "none: it always enters the same data"))
+    return "\n".join(out) or "(no saved jobs)"
+
+
+MAX_ROWS = 200
+
+
+@mcp.tool(annotations=ToolAnnotations(destructiveHint=True))
+@pinned
+def job_run(name: str, values: dict[str, str] | None = None, start_at: int = 1,
+            rows: list[dict[str, str]] | None = None) -> str:
+    """Replay a saved job with no model call: much faster than doing it step by step. values: one for each blank
+    (see job_list). rows: instead of values, a list of them, to run the job once per row (for example each line of
+    a spreadsheet into a web form); it stops at the first row that fails and says which rows are done. A replay stops
+    at the first step where the screen is not as recorded, and says which: look at the screen, do that step yourself
+    with screen_act, then call job_run again with start_at = the next step. Never repeat a step or a row that may
+    already have worked (a save, a submit) without checking first."""
+    if jobs.REC["name"]:
+        return "NOT DONE: a recording is running; finish it with job_save or cancel it with job_record('')"
+    job, bad = jobs.load(name)
+    if bad:
+        return f"NOT DONE: {bad}"
+    if rows is not None and (values or start_at != 1 or not 1 <= len(rows) <= MAX_ROWS):
+        return f"NOT DONE: rows needs 1 to {MAX_ROWS} rows, without values or start_at"
+    plans = []
+    for k, v in enumerate(rows if rows is not None else [values], 1):   # check every row before the first click
+        steps, check, bad = jobs.ready(job, v)
+        if bad:
+            return f"NOT DONE: {f'row {k}: ' if rows is not None else ''}{bad}"
+        plans.append((steps, check))
+    if not 1 <= start_at <= len(job["steps"]):
+        return f"NOT DONE: start_at must be 1 to {len(job['steps'])}"
+    todo = list(enumerate(plans[0][0], 1))[start_at - 1:]
+    times = f"\n\nIt runs {len(plans)} times, once per row. These are the steps for row 1." if len(plans) > 1 else ""
+    if gcconfig.get("dry_run") == "1":
+        return f"DRY RUN: would replay{times}\n" + "\n".join(f"{i}. {jobs.line(s)}" for i, s in todo)
+    guard.start()
+    if gcconfig.get("confirm").lower() == "all":
+        shown = "\n".join(f"{i}. {jobs.line(s)}" for i, s in todo[:14])
+        more = f"\n... and {len(todo) - 14} more" if len(todo) > 14 else ""
+        if not guard.confirm(f"Replay the saved job '{job['name']}'?{times}\n\n{shown}{more}"):
+            return "DENIED: the user did not click Allow (or no one was there within 60 s); nothing was done"
+    t0 = time.time()
+    for k, (steps, check) in enumerate(plans, 1):
+        res = _replay(job["name"], steps, check, start_at)
+        if rows is None:
+            return res
+        if not res.startswith("DONE"):
+            return (f"{res}\n(row {k} of {len(rows)}; rows 1 to {k - 1} are done and checked)" if k > 1 else
+                    f"{res}\n(row 1 of {len(rows)}; no row is finished)")
+    return f"DONE: job '{job['name']}' ran for {len(rows)} rows in {time.time() - t0:.1f} s, no model calls; every check passed"
+
+
+def _replay(name: str, steps: list[dict], check: str | None, start_at: int) -> str:
+    """One run of a job whose values are filled in and which the user allowed."""
+    todo = list(enumerate(steps, 1))[start_at - 1:]
+    STEP.update(owner=None, before=set())
+    t0 = time.time()
+    for i, step in todo:
+        where = f"at step {i} of {len(steps)} ({jobs.line(step)})"
+        if step.get("secret"):
+            return f"NOT DONE: stopped {where}: the user types this password; then job_run with start_at={i + 1}"
+        args, why = _await_step(step)
+        if args is None:
+            return f"NOT DONE: stopped {where}: {why}. Steps before it are done; nothing was done for this one"
+        if not args:
+            continue   # the check box already has the wanted tick
+        if step["action"] in ("click", "double_click") and jobs.WRITES.search(args.get("expect_name") or "") \
+                and _where().startswith("browser"):
+            if not guard.confirm(f"This changes data on a web page. Allow it?\n\n{jobs.line(step)}\n{_window_title()[:80]}"):
+                return f"DENIED {where}: the user did not click Allow; steps before it are done"
+        EXPECT.clear()
+        if step["action"] in ("open_app", "browse") and step["after"].get("title"):
+            EXPECT.update(step["after"])
+        try:
+            res = _run_action(**args, job=True)
+        finally:
+            EXPECT.clear()
+        if not res.startswith("DONE"):
+            return f"{res}\n(stopped {where}; steps before it are done)"
+    why = _job_check(check, steps[-1]["after"])
+    took = f"{len(todo)} steps in {time.time() - t0:.1f} s, no model calls"
+    if why:
+        return f"NOT DONE: all steps ran ({took}), but the result check failed: {why}. Look at the screen"
+    return f"DONE: job '{name}': {took}; check passed: {check or 'window as recorded'}"
 
 
 def _work_gate() -> str | None:

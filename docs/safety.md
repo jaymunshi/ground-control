@@ -55,7 +55,24 @@ The dialog and the HUD are hidden from screen capture (`WDA_EXCLUDEFROMCAPTURE`)
 
 The agent fills a cart; you place the order.
 
-## 5. Privacy
+## 5. Hard stop: no downloads, no programs
+
+This is not a setting. No click on Allow, prompt or web page can turn it off.
+
+- **Browser** (Edge, Chrome, Firefox, Brave, Opera, Vivaldi): refuses links and typed addresses that point to a program, archive or Office file, controls named like "Download", "Save link as", "Keep anyway" or "Open file", every button except Cancel in the browser's Save dialog, and Ctrl+S, Ctrl+J, Ctrl+P and Ctrl+O. PDFs, pictures and text still open for reading.
+- **A page can hide a download behind any button.** If a file appears in your Downloads folder within 5 seconds of a browser step, the agent stops and tells you. It does not open or delete the file. If you download something yourself in those seconds, it stops too: resume it.
+- **Files:** never opens programs, scripts, shortcuts, disk images, archives or macro files (`.xlsm`, `.docm` and others). In File Explorer it checks the real file, because Windows can show `setup.exe` as just `setup`.
+
+What it cannot see: a file saved to a folder other than Downloads, or a control with an unusual name in a language other than English. The office VM's `run_script` tool runs code by design and is not covered; it exists only inside the VM.
+
+## 6. Saved jobs (experimental)
+
+- A replay runs through the same gate, refusals, stop key and hard stop as every other action. It holds steps, never code.
+- With `LOCAL_SCREEN_CONFIRM=all`, one **Allow** covers the whole job and shows its steps first. Without it, a replay starts without asking.
+- On a web page, a click on a button that starts with Save, Submit, Update, Create, Add, Post, Publish, Apply, Confirm, Approve, Import, Merge or Convert asks for a real click every time, whatever the setting. Buttons with other names ("OK", "Next"), other languages and desktop apps are not covered.
+- The job file is plain text on your PC and holds what was typed, except in password fields.
+
+## 7. Privacy
 
 - `screen_shot` can send a picture of the agent's window to Claude. It is off unless you set `share_screenshots` to `1` in `settings.json`. In the office VM (`LOCAL_SCREEN_WORKBENCH=1`) it is on.
 - All other screenshots go only to `LOCAL_SCREEN_URL`, your own vision server. Use a server on `127.0.0.1` to keep them on the PC.

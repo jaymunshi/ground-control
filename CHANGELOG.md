@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.0 (2026-12-27): saved jobs (experimental)
+
+- **Saved jobs:** `job_record`, `job_save`, `job_list` and `job_run`. Do a job once with the agent, then replay it with new values and no model call (`server/jobs.py`).
+- `job_run(rows=[...])` runs a job once per row, for example a spreadsheet into a web form. It checks each row and stops at the first that fails.
+- Web drop-down lists open and choose directly, without your mouse.
+- A replay finds each control by name and type, waits for it, and stops when the screen is not as recorded. It never guesses.
+- Every step goes through the same checks as `screen_act`. With confirm on, one Allow covers the whole job; Save or Submit on a web page asks every time.
+- A replay never unticks a check box that already has the wanted tick.
+- Tests: `test_jobs` (offline), `live_jobs` (Calculator) and `live_jobs_web` (a web form).
+- Passwords are never saved. Other typed text is saved as plain text in `%APPDATA%\ground-control\jobs`.
+
+## 0.5.2 (2026-12-27): no downloads, no programs
+
+- **Hard stop:** Ground Control refuses to download files from web pages, and to open programs, scripts, archives and macro files. No setting or Allow click turns it off (`server/webguard.py`, docs/safety.md).
+- If a page starts a download anyway, the agent stops and tells you.
+- Fix: File Explorer could open a program by double-click or Enter. It now checks the real file, even when Windows hides the extension.
+- Fix: an action could fail when any window closed at the same moment.
+- Fix: the first web page after Edge was closed could show only the toolbar, not the page.
+- Fix: a tooltip or key hint could be taken for a dialog, so the agent lost sight of the app.
+- Fix: small app windows (Calculator on a 100% scale display) were taken for pop-ups and not used.
+- Tests: `test_webguard` (offline) and `live_webguard` (dummy files in a real browser and File Explorer).
+
 ## 0.5.1 (2026-12-27): fresh-install fixes
 
 Found by installing 0.5.0 from GitHub on a clean Windows 11 machine.

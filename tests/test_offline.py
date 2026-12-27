@@ -71,6 +71,11 @@ def test_clamp_and_describe():
     import screen_server as ss
     assert ss._xy(RIGHT, 1.0, 1.0) == (3839, 1079), "x=1 stays on the work screen"
     assert ss._xy(RIGHT, 0.0, 0.0) == (1920, 0)
+    if hasattr(ss, "_plain_title"):
+        same = ss._plain_title
+        assert same("*Untitled 2 \u2014 LibreOffice Calc") == same("Untitled 7 \u2014 LibreOffice Calc")
+        assert same("Page - Work - Microsoft\u200b Edge") == same("Page and 3 more pages - Personal - Microsoft\u200b Edge")
+        assert same("report 1.ods - Calc") != same("report 2.ods - Calc")
     assert ss._describe("click", 4, "Save", None, None, None, None, None, None, None) == "click [4] Save"
     assert ss._describe("type", None, None, "abc", None, None, None, None, None, None) == "type 3 chars"
 
