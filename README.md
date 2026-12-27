@@ -68,6 +68,28 @@ llama-server -m <model>.gguf --mmproj <mmproj>.gguf -ngl 99 -fa on -c 32768 --ji
 ```
 Tested with Muse Glimmer 1.5 and Qwen4-35B-A3B.
 
+### With OpenCode
+
+Ground Control is a standard MCP server, so it also runs in [OpenCode](https://opencode.ai). Run `setup.ps1` as above, then add this to `~/.config/opencode/opencode.json` (OpenCode 1.x), with the path to your own copy:
+
+```json
+{
+  "mcp": {
+    "ground-control": {
+      "type": "local",
+      "command": ["python", "C:/path/to/ground-control/server/launch.py"],
+      "enabled": true,
+      "timeout": 120000,
+      "environment": { "LOCAL_SCREEN_CONFIRM": "all" }
+    }
+  }
+}
+```
+
+`opencode mcp list` should show `ground-control connected`. `LOCAL_SCREEN_CONFIRM=all` asks you to click **Allow** before every action: a good start with a new model. Remove that line to let it work on its own.
+
+Tested so far with one small job: OpenCode 1.19.6 and Qwen4 35B in Ollama opened Calculator and worked out 7 × 6. The `/ground-control:panel` command is for Claude Code only; use the Start-menu shortcut instead.
+
 ## Control panel
 
 Start menu > **Ground Control panel**, or `/ground-control:panel` in Claude Code. One window for every setting: work screen, takeover, confirm, dry run, status strip, pace, rules, planner, the vision and Glimmer servers (each with a **Test** button) and the voice hotkey. Settings are saved to `%APPDATA%\ground-control\settings.json` and apply to the next action, no restart. A `LOCAL_SCREEN_*` environment variable still wins over the panel (the panel says when one is set).
