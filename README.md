@@ -41,23 +41,32 @@ Full details: [docs/safety.md](docs/safety.md).
 
 ## Quick start
 
-1. **Start a local vision model** on an OpenAI-compatible server. For example, llama.cpp b13559 or newer:
+You need Windows 10 or 11 and [Claude Code](https://code.claude.com/docs/en/setup), signed in. No GPU and no local model are needed to start.
+
+1. **Get Python and Git** if you don't have them, then open a **new** terminal:
    ```
-   llama-server -m <model>.gguf --mmproj <mmproj>.gguf -ngl 99 -fa on -c 32768 --jinja --port 8090
+   winget install Python.Python.3.12
+   winget install Git.Git
    ```
-   Tested with Muse Glimmer 1.5 and Qwen4-35B-A3B. `screen_look`, `screen_text` and `screen_act` work without the model; only `screen_find` and `describe` need it.
-2. **Install the Python side** (Python 3.11+). From this folder:
+2. **Download Ground Control and run its setup.** Keep this folder: the plugin uses the Python packages in it.
    ```
+   git clone https://github.com/jaymunshi/ground-control.git
+   cd ground-control
    powershell -ExecutionPolicy Bypass -File setup.ps1
    ```
-   This creates `.venv`, installs `server/requirements.txt`, sets `LOCAL_SCREEN_PYTHON` (the plugin also finds `.venv` by itself, so an old terminal is fine), adds Start-menu shortcuts and opens the **control panel**. Pick the work screen there (**Show numbers** puts a big number on each screen) and press **Save**.
-3. **Add the plugin to Claude Code:**
+   Setup takes about a minute or two. It creates `.venv`, installs `server/requirements.txt`, adds Microsoft's Visual C++ runtime if your PC lacks it (Windows may ask for permission), sets `LOCAL_SCREEN_PYTHON`, adds Start-menu shortcuts and opens the **control panel**. With more than one screen, pick the work screen there (**Show numbers** puts a big number on each screen) and press **Save**.
+3. **Add the plugin.** In Claude Code:
    ```
    /plugin marketplace add jaymunshi/ground-control
    /plugin install ground-control@ground-control
    ```
-   Or, from a clone: `claude --plugin-dir <this folder>`.
-4. **Restart Claude Code** so it picks up the new environment variables, then ask for a task, for example: *"Open Notepad on my work screen and type a shopping list."*
+4. **Restart Claude Code** and ask for something, for example: *"Open Notepad on my work screen and type a shopping list."*
+
+**Optional: a local vision model**, for things Windows cannot describe by name. Only `screen_find` and `describe` need it. Run any OpenAI-compatible server, for example llama.cpp b13559 or newer:
+```
+llama-server -m <model>.gguf --mmproj <mmproj>.gguf -ngl 99 -fa on -c 32768 --jinja --port 8090
+```
+Tested with Muse Glimmer 1.5 and Qwen4-35B-A3B.
 
 ## Control panel
 

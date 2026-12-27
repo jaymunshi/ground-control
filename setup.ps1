@@ -6,15 +6,38 @@ param([string]$Monitor = '', [switch]$NoPanel)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $venv = Join-Path $root '.venv'
-if (-not (Get-Command python -ErrorAction SilentlyContinue)) { throw 'Python 3.11+ is not on PATH. Install it from python.org first.' }
-$ver = & python -c "import sys; print('%d.%d' % sys.version_info[:2])"
+$noPython = 'Python 3.11 or newer was not found. Install it (winget install Python.Python.3.12), open a NEW terminal and run setup again.'
+if (-not (Get-Command python -ErrorAction SilentlyContinue)) { throw $noPython }
+# A clean Windows has a "python" that only points to the Microsoft Store: it prints no version.
+$ErrorActionPreference = 'Continue'
+$ver = & python -c "import sys; print('%d.%d' % sys.version_info[:2])" 2>$null
+$ErrorActionPreference = 'Stop'
+if (-not $ver) { throw $noPython }
 if ([version]$ver -lt [version]'3.11') { throw "Python $ver found; 3.11 or newer is needed." }
 if (-not (Test-Path $venv)) { & python -m venv $venv }
 $py = Join-Path $venv 'Scripts\python.exe'
 $pyw = Join-Path $venv 'Scripts\pythonw.exe'
 & $py -m pip install --upgrade pip -q
 & $py -m pip install -q -r (Join-Path $root 'server\requirements.txt')
-& $py -c "import mcp, mss, PIL, pyautogui, pywinauto, requests, tkinter; print('packages ok')"
+if ($LASTEXITCODE -ne 0) { throw 'Installing the Python packages failed (see above). Check the internet connection and run setup again.' }
+
+function Test-Packages {
+  $ErrorActionPreference = 'Continue'
+  & $py -c "import mcp, mss, PIL, pyautogui, pywinauto, requests, tkinter, win32ui" 2>$null
+  $LASTEXITCODE -eq 0
+}
+if (-not (Test-Packages)) {
+  # pywin32 needs mfc140u.dll from the Microsoft Visual C++ runtime, which a clean Windows does not have.
+  if (-not (Test-Path (Join-Path $env:SystemRoot 'System32\mfc140u.dll')) -and (Get-Command winget -ErrorAction SilentlyContinue)) {
+    Write-Host 'Installing the Microsoft Visual C++ runtime (Windows may ask for permission)...'
+    & winget install --id Microsoft.VCRedist.2015+.x64 -e --silent --accept-source-agreements --accept-package-agreements --disable-interactivity | Out-Null
+  }
+  if (-not (Test-Packages)) {
+    & $py -c "import mcp, mss, PIL, pyautogui, pywinauto, requests, tkinter, win32ui"
+    throw 'The Python packages do not load (see above). Install the Microsoft Visual C++ runtime from https://aka.ms/vs/17/release/vc_redist.x64.exe and run setup again.'
+  }
+}
+Write-Host 'packages ok'
 [Environment]::SetEnvironmentVariable('LOCAL_SCREEN_PYTHON', $py, 'User')
 Write-Host "LOCAL_SCREEN_PYTHON = $py"
 

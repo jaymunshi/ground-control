@@ -14,6 +14,7 @@
 | `screen_find` or `describe` times out | The vision server is not running, or has no vision projector loaded. | Start `llama-server` with `--mmproj`. Check `http://127.0.0.1:8090/health`. |
 | Clicks land a little off on a high-DPI screen | Mixed scaling between screens. | Use the same scaling (Settings > Display) on all screens. |
 | The screens swapped after sleep | Windows renumbered them. | Nothing: Ground Control numbers screens by position, not by Windows' order. |
+| `ImportError: DLL load failed while importing win32ui` | The Microsoft Visual C++ runtime is missing. | Run `setup.ps1` again, or install [vc_redist.x64.exe](https://aka.ms/vs/17/release/vc_redist.x64.exe). |
 | No HUD strip | `LOCAL_SCREEN_HUD=0`, or Tk is not available. | The HUD starts with the first `screen_act`. Check `python -m tkinter`. |
 
 Run the offline checks after any change:

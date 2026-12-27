@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1 (2026-12-27): fresh-install fixes
+
+Found by installing 0.5.0 from GitHub on a clean Windows 11 machine.
+- **Setup installs Microsoft's Visual C++ runtime when it is missing.** Without it (`mfc140u.dll`) the server could not start, and setup still said "Done".
+- Setup stops with a clear message when the packages do not install or load, and when `python` is only the Microsoft Store shortcut.
+- README: full install steps, including the download; the local vision model is marked optional.
+
 ## 0.5.0 (2026-12-27): office VM, OCR, use cases
 
 - **Office VM:** scripts to build a Hyper-V Windows machine for the agent (`vm/`), and a task runner with checkpoints, file transfer, checkers and screen recording (`colleague/`).

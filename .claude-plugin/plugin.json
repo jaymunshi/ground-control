@@ -1,6 +1,6 @@
 {
   "name": "ground-control",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Eyes and hands on your Windows desktop for Claude, with a local vision model: by default, screenshots stay on the PC.",
   "author": {
     "name": "jaymunshi",
