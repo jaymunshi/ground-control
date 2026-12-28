@@ -18,10 +18,16 @@ def test_files():
 
 def test_urls():
     for bad in ("https://x.com/a/setup.exe", "https://x.com/f.zip?token=1", "http://x.com/a%2Eexe", "x.com/a.msi#top",
-                "https://x.com/data.csv", "file:///C:/x.html", "javascript:alert(1)", "edge://downloads", "data:text/html,x"):
+                "https://x.com/data.csv", "file:///C:/x.html", "javascript:alert(1)", "edge://downloads", "data:text/html,x",
+                # a download that is just an address, with no file name at the end
+                "https://x.com/get?file=a.exe", "https://x.com/r?u=https%3A%2F%2Fy.com%2Fa.msi", "ftp://x.com/a",
+                "https://drive.google.com/uc?export=download&id=1", "https://www.dropbox.com/s/x/y?dl=1",
+                "https://github.com/o/r/archive/refs/heads/main", "https://codeload.github.com/o/r/zip/main"):
         assert w.refused_url(bad), bad
     for ok in ("https://example.com", "https://github.com/jaymunshi/ground-control", "https://x.com/report.pdf",
-               "about:blank", "https://x.com/search?q=setup.exe", "https://nodejs.org/en/download", "x.com/a.html"):
+               "about:blank", "https://x.com/search?q=setup.exe", "https://nodejs.org/en/download", "x.com/a.html",
+               "https://x.com/?email=a@b.com", "https://x.com/go?u=https://example.com", "https://x.com/s?dl=0",
+               "https://x.com/view?doc=report.pdf", "localhost:8000/form", "127.0.0.1:8899"):
         assert not w.refused_url(ok), ok
 
 

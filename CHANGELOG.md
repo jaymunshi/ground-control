@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 (2026-12-28): downloads behind a plain address
+
+- The hard stop now also refuses addresses that ask for a file without ending in one, such as `?file=setup.exe`, `?export=download`, GitHub source archives and `ftp://`.
+- An address that gives no sign of a file can still start a download. The agent then stops, does not open the file and tells you, as before.
+
 ## 0.6.0 (2026-12-27): saved jobs (experimental)
 
 - **Saved jobs:** `job_record`, `job_save`, `job_list` and `job_run`. Do a job once with the agent, then replay it with new values and no model call (`server/jobs.py`).

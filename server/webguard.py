@@ -12,7 +12,7 @@ import os
 import re
 import shutil
 import time
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 PROGRAMS = (".exe", ".bat", ".cmd", ".com", ".ps1", ".psm1", ".psd1", ".vbs", ".vbe", ".js", ".jse", ".ws", ".wsf",
             ".wsh", ".msi", ".msp", ".mst", ".msix", ".msixbundle", ".appx", ".appxbundle", ".appinstaller",
@@ -47,6 +47,29 @@ def refused_file(path: str) -> str | None:
     return None
 
 
+SEARCH_KEYS = {"q", "query", "search", "s", "term", "text", "wd", "p"}   # words a person looks up, not a file
+SAVE_VALUES = {("export", "download"), ("dl", "1"), ("download", "1"), ("download", "true"), ("raw", "1")}
+ARCHIVE_PATHS = ("/archive/refs/", "/zipball/", "/tarball/")   # GitHub: source as an archive, no file name
+IN_A_VALUE = tuple(e for e in SAVED_BY_BROWSER if e != ".com")   # ?email=a@b.com is not a program
+
+
+def _asks_for_file(parts) -> str | None:
+    """The part of an address after the page name that asks for a file: ?file=setup.exe, ?export=download."""
+    for key, val in parse_qsl(parts.query, keep_blank_values=True):
+        k, v = key.lower(), val.strip().lower()
+        if (k, v) in SAVE_VALUES:
+            return f"{key}={val}"
+        if k in SEARCH_KEYS:
+            continue
+        for part in (v, unquote(v)):
+            if part.split("?")[0].split("#")[0].rstrip("/. ").endswith(IN_A_VALUE):
+                return f"{key}={val}"
+    path = unquote(parts.path).lower() + "/"
+    if (parts.hostname or "") == "codeload.github.com" or any(a in path for a in ARCHIVE_PATHS):
+        return parts.path
+    return None
+
+
 def refused_url(url: str) -> str | None:
     """An address the browser would save to disk, or one that is not a web page."""
     u = url.strip().strip("'\"")
@@ -54,9 +77,15 @@ def refused_url(url: str) -> str | None:
     if low.startswith(LOCAL_SCHEMES) and low != "about:blank":
         return f"REFUSED: only http(s) pages are opened, not '{u[:60]}'"
     try:
-        path = unquote(urlsplit(u if "://" in u else "https://" + u).path)
+        parts = urlsplit(u if "://" in u else "https://" + u)
+        path = unquote(parts.path)
+        hidden = _asks_for_file(parts)
     except ValueError:
         return f"REFUSED: '{u[:60]}' is not a readable address"
+    if parts.scheme.lower() not in ("http", "https", "about"):
+        return f"REFUSED: only http(s) pages are opened, not '{u[:60]}'"
+    if hidden:
+        return f"REFUSED: this address asks for a file download ({hidden[:60]}). {WHY}"
     if path.rstrip("/. ").lower().endswith(SAVED_BY_BROWSER):
         return f"REFUSED: '{path.rstrip('/').rsplit('/', 1)[-1][:60]}' is a file download. {WHY}"
     return None

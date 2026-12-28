@@ -19,7 +19,7 @@ import win32con  # noqa: E402
 import win32gui  # noqa: E402
 
 PAGE = """<title>GC hard stop test</title><h1>Hard stop test</h1>
-<p><a href="tool.exe">Get the tool</a></p><p><a href="data.zip">Files</a></p><p><button>Download now</button></p>
+<p><a href="tool.exe">Get the tool</a></p><p><a href="data.zip">Files</a></p><p><a href="get?file=tool.exe">Get it here</a></p><p><button>Download now</button></p>
 <p><a href="page2.html">Next page</a></p>
 <p><a href="report">Show report</a></p><p><a href="slow">Show slow report</a></p>"""
 results = []
@@ -92,12 +92,15 @@ def main():
         opened.append(desk.agent_hwnd())
         wait_for("Get the tool")
         check("window is recognised as a browser", ss._where() == "browser", ss._where())
-        for name in ("Get the tool", "Files", "Download now"):
+        for name in ("Get the tool", "Files", "Get it here", "Download now"):
             r = click(name)
             check(f"refused: {name}", r.startswith("REFUSED"), r)
             time.sleep(1.1)
         r = ss._run_action("browse", text=base + "tool.exe")
         check("refused: browse to a file", r.startswith("REFUSED"), r)
+        time.sleep(1.1)
+        r = ss._run_action("browse", text=base + "get?file=tool.exe")
+        check("refused: browse to a file behind a plain address", r.startswith("REFUSED"), r)
         time.sleep(1.1)
         r = ss._run_action("key", keys="ctrl+s")
         check("refused: ctrl+s", r.startswith("REFUSED"), r)
