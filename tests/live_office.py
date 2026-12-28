@@ -2,6 +2,7 @@
 switch or a click never ends up in a window that covers the wanted one. Uses the real mouse and keyboard, so it runs
 only where LOCAL_SCREEN_WORKBENCH=1 (the agent's own PC)."""
 import os
+import subprocess
 import sys
 import time
 import zipfile
@@ -50,10 +51,40 @@ def cover(h, over):
     time.sleep(0.5)
 
 
+TOAST = r"""
+[Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime]|Out-Null
+[Windows.Data.Xml.Dom.XmlDocument,Windows.Data.Xml.Dom.XmlDocument,ContentType=WindowsRuntime]|Out-Null
+$x=New-Object Windows.Data.Xml.Dom.XmlDocument
+$x.LoadXml('<toast scenario="reminder"><visual><binding template="ToastGeneric"><text>GC test pop-up</text></binding></visual><actions><action content="Later" arguments="a"/></actions></toast>')
+$id='{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show([Windows.UI.Notifications.ToastNotification]::new($x))
+"""
+
+
+def notification():
+    """Show a notification that stays, and give it the keyboard (Win+Shift+V). Returns its window or None."""
+    subprocess.run(["powershell", "-NoProfile", "-Command", TOAST], check=False, capture_output=True)  # noqa: S603,S607
+    time.sleep(2)
+    desk.send_combo(["win", "shift", "v"])
+    time.sleep(1)
+    h = win32gui.GetForegroundWindow()
+    return h if win32gui.GetClassName(h) == "Windows.UI.Core.CoreWindow" else None
+
+
 def main():
     out = os.path.join(r"C:\gc\work", f"office-{os.getpid()}.ods")
     act("open_app", app="notepad")
     note = desk.agent_hwnd()
+    toast = notification()
+    r = act("type", text="typed past a notification")
+    check("a notification that holds the keyboard is put away", bool(toast) and r.startswith("DONE"), f"{toast} {r}")
+    if toast:
+        desk._bring_to_front(toast)   # the pop-up is gone, its empty window takes the keyboard again
+        time.sleep(0.4)
+        held = desk.is_foreground(toast)
+        r = act("type", text=" and past an empty one")
+        check("an empty notification window does not block typing", r.startswith("DONE")
+              and not desk.is_foreground(toast), f"held the keyboard: {held}; {r[:60]}")
     act("open_app", app="libreoffice calc")
     calc = desk.agent_hwnd()
     act("type", text="Category\tSpent\nTravel\t66.80\nMeals\t35.70\nSupplies\t48.48")

@@ -44,7 +44,9 @@ try:
     assert not lost, f"missing headings {lost}"
     body = "\n".join(p.text for p in d.paragraphs) + "\n" + "\n".join(c.text for t in d.tables for r in t.rows for c in r.cells)
     assert "not advice" in body.lower(), "the 'not advice' label is missing"
-    assert not re.search(r"\b(buy|sell|hold|price target|outperform|underperform)\b", body, re.I), "contains a rating word"
+    # "This note gives no rating, price target or investment view" is the label we ask for, not a rating (12-28)
+    claims = re.sub(r"[^.\n]*\bnote gives no\b[^.\n]*\.", "", body, flags=re.I)
+    assert not re.search(r"\b(buy|sell|hold|price target|outperform|underperform)\b", claims, re.I), "contains a rating word"
     def traced(x):
         if abs(x) < 13 or 1900 <= x <= 2100:  # small counts, list numbers and years are not claims
             return True

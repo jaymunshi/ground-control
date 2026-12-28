@@ -394,12 +394,69 @@ def _bring_to_front(h: int) -> None:
         user32.SetForegroundWindow(h)
 
 
+def _is_notification(h: int | None) -> bool:
+    """Windows' pop-up notification window. It stays, empty and invisible, after the pop-up has gone."""
+    try:
+        return (bool(h) and win32gui.GetClassName(h) == "Windows.UI.Core.CoreWindow" and any(
+            c.element_info.automation_id == "ToastCenterScrollViewer"
+            for c in Desktop(backend="uia").window(handle=h).wrapper_object().children()))
+    except Exception:  # window gone
+        return False
+
+
+def _put_notification_away(h: int | None) -> bool:
+    """If h is a Windows notification, move it to the Notification Center with its own button: nothing in it is
+    accepted, and the user can still read it there. One held the keyboard, and as Windows leaves these windows out
+    of its list, switch could not find it: two jobs ended there (12-28)."""
+    if not _is_notification(h):
+        return False
+    done = False
+    try:
+        for b in Desktop(backend="uia").window(handle=h).wrapper_object().descendants(control_type="Button"):
+            if b.element_info.automation_id == "DismissButton":
+                b.iface_invoke.Invoke()
+                time.sleep(0.5)
+                done = True
+                break
+    except Exception:  # it closed by itself
+        pass
+    return done
+
+
+def _click_title_bar(h: int) -> None:
+    """Take the keyboard back with one real click on an empty part of h's title bar. A notification's empty window
+    can keep it, and then every call to change the foreground is refused (12-28: 9 other ways were tried)."""
+    left, top, right, _bottom = win32gui.GetWindowRect(h)
+    for f in (0.5, 0.6, 0.7, 0.4, 0.3, 0.8, 0.2):
+        for dy in (8, 14, 20):
+            x, y = int(left + (right - left) * f), top + dy
+            hit = ctypes.c_size_t(0)
+            asked = user32.SendMessageTimeoutW(wintypes.HWND(h), 0x0084, 0, wintypes.LPARAM((y & 0xFFFF) << 16 | (x & 0xFFFF)),
+                                               2, 300, ctypes.byref(hit))   # WM_NCHITTEST
+            if not asked or hit.value != 2 or not guard.inside(guard.work_monitor(), x, y):   # 2 = title bar
+                continue
+            if user32.GetAncestor(user32.WindowFromPoint(wintypes.POINT(x, y)), 2) != h:
+                continue
+            was = guard.cursor()
+            user32.SetCursorPos(x, y)
+            user32.mouse_event(2, 0, 0, 0, 0)
+            user32.mouse_event(4, 0, 0, 0, 0)
+            time.sleep(0.2)
+            user32.SetCursorPos(*was)
+            return
+
+
 def _focus(h: int) -> bool:
     """Bring h to the front and say whether it really is there. Keys sent without this check went to
     whatever window had focus (12-25: a Calc shortcut landed in the wrong workbook, Edge typing failed)."""
-    for _ in range(3):
+    for k in range(4):
+        _put_notification_away(win32gui.GetForegroundWindow())   # before we attach to its input, not after (12-28)
         try:
             _bring_to_front(h)
+            if k and win32gui.GetForegroundWindow() != h:
+                user32.SwitchToThisWindow(h, True)
+            if k and _is_notification(win32gui.GetForegroundWindow()):
+                _click_title_bar(h)
         except Exception:  # window gone or call refused: checked below
             pass
         time.sleep(0.25)
@@ -426,10 +483,12 @@ def _in_the_way(h: int, x: int, y: int) -> str | None:
 def clear_path(h: int, x: int, y: int) -> None:
     """Make sure a real click at (x, y) lands in h. A window can have the focus and still be covered: a click meant
     for a spreadsheet went into Notepad (12-28). Raises NotFocused, before any click, if another window stays on top."""
-    for _ in range(2):
+    for _ in range(3):
         other = _in_the_way(h, x, y)
         if not other:
             return
+        if _put_notification_away(user32.GetAncestor(user32.WindowFromPoint(wintypes.POINT(int(x), int(y))), 2)):
+            continue
         for after in (win32con.HWND_TOPMOST, win32con.HWND_NOTOPMOST):   # up and back: works without focus rights
             _try(lambda a=after: win32gui.SetWindowPos(h, a, 0, 0, 0, 0, win32con.SWP_NOMOVE | win32con.SWP_NOSIZE |
                                                        win32con.SWP_NOACTIVATE))
@@ -472,7 +531,8 @@ def real_input(h: int):
     try:
         yield
     finally:
-        if prev_fg and prev_fg != h and win32gui.IsWindow(prev_fg):
+        # never hand the keyboard back to a notification: that blocked every next step (12-28)
+        if prev_fg and prev_fg != h and win32gui.IsWindow(prev_fg) and not _is_notification(prev_fg):
             try:
                 _focus(prev_fg)
             except Exception:  # Windows can refuse a focus change; the user clicks their window

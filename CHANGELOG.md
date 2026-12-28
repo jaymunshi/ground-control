@@ -5,6 +5,7 @@
 - In the office VM, saved jobs no longer ask for **Allow** before Save or Submit on a web page. Set `ask_submit` to `1` there to be asked again. On your own PC they still ask every time.
 - Buying, sending, deleting, downloads and opening programs are still refused in both places.
 - Office VM: the watchdog now also notices a server that is frozen with its port still open, and restarts the VM if Windows cannot end it. This happened once in testing; the cause is not known. A frozen server now writes where it stood to `%TEMP%\ground-control-freeze.txt`.
+- Fix: a Windows notification that holds the keyboard or covers the spot to click no longer blocks the agent. It is moved to the Notification Center with its own button; nothing in it is accepted.
 - Only one window capture runs at a time. The control panel keeps settings it does not show.
 
 ## 0.6.1 (2026-12-28): download links, and no false "done"
