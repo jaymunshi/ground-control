@@ -125,7 +125,12 @@ def main():
             check("Submit asked for Allow once", len(asked) == 1 and "Submit" in asked[0], asked)
         rows = [dict(zip(("name", "company", "kind", "region"), (f"Row {n}", "Batch Test", "Lead", "West"))) for n in (1, 2, 3)]
         asked.clear()
+        first = pages()
         r = ss.job_run("add contact", rows=rows)
+        time.sleep(1)
+        now = pages()
+        check("three rows leave one window, and older windows stay", first <= now and len(now - first) == 1,
+              f"{len(first)} before, {len(now)} after")
         check("three rows into the form", r.startswith("DONE") and [x.split(" /")[0] for x in saved[-3:]] ==
               ["Row 1", "Row 2", "Row 3"] and len(asked) == 3, r)
         count = len(saved)

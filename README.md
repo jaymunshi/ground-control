@@ -125,6 +125,7 @@ Measured on 2026-12-27 in the office VM with Claude Opus 5.6, on a small test fo
 - **What you type is saved as plain text** in `%APPDATA%\ground-control\jobs`: names, amounts, addresses. Anyone who can open your Windows account can read it. Password fields are never saved; the replay stops there for you to type.
 - Every step goes through the same checks and refusals as a normal action. With confirm on, one **Allow** covers the whole job.
 - **Save and Submit on a web page:** on your own PC a replay asks for **Allow** every time, in every row. In the office VM it does not ask, so a job can run while you do something else. The VM protects your PC, not the website: what a job submits is really sent. Each row is checked after it is submitted, and the job stops at the first one that is not right. Try a new job with one row first. Set `ask_submit` to `1` in the VM's `settings.json` to be asked there too.
+- **Many rows:** if the job opens a page, each row gets its own browser window. The window is closed once the next row is done and checked, and the last one stays open. Windows of other apps, such as spreadsheets, stay open.
 - It needs controls that Windows can name. `click_xy` and drawing cannot be replayed.
 - When an app or website changes, the job stops at that step. Record it again; it does not repair itself yet.
 - Follow the rules of the websites you use. It does not get around logins, CAPTCHAs or bot checks.

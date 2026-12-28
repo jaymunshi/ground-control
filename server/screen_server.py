@@ -1547,14 +1547,18 @@ def job_run(name: str, values: dict[str, str] | None = None, start_at: int = 1,
         more = f"\n... and {len(todo) - 14} more" if len(todo) > 14 else ""
         if not guard.confirm(f"Replay the saved job '{job['name']}'?{times}\n\n{shown}{more}"):
             return "DENIED: the user did not click Allow (or no one was there within 60 s); nothing was done"
-    t0 = time.time()
+    t0, old = time.time(), set()
     for k, (steps, check) in enumerate(plans, 1):
-        res = _replay(job["name"], steps, check, start_at)
+        win = {"opened": set(), "used": set()}
+        res = _replay(job["name"], steps, check, start_at, win)
         if rows is None:
             return res
         if not res.startswith("DONE"):
             return (f"{res}\n(row {k} of {len(rows)}; rows 1 to {k - 1} are done and checked)" if k > 1 else
                     f"{res}\n(row 1 of {len(rows)}; no row is finished)")
+        # This row is done and checked: the windows of the row before it can go. The last row's window stays.
+        _close_pages(old - win["used"])
+        old = (old & win["used"]) | win["opened"]
     return f"DONE: job '{job['name']}' ran for {len(rows)} rows in {time.time() - t0:.1f} s, no model calls; every check passed"
 
 
@@ -1564,8 +1568,34 @@ def _asks_submit() -> bool:
     return os.environ.get("LOCAL_SCREEN_WORKBENCH") != "1" or gcconfig.get("ask_submit") == "1"
 
 
-def _replay(name: str, steps: list[dict], check: str | None, start_at: int) -> str:
-    """One run of a job whose values are filled in and which the user allowed."""
+def _visible_windows() -> set:
+    import win32gui
+    out = set()
+
+    def each(h, _):
+        if win32gui.IsWindowVisible(h):
+            out.add(h)
+        return True
+    win32gui.EnumWindows(each, None)
+    return out
+
+
+def _close_pages(handles: set) -> None:
+    """Close browser windows that earlier rows of this job opened (12-28: 200 rows would leave 200 Edge windows).
+    A window with more than one tab stays: someone may have used it."""
+    import win32con
+    import win32gui
+    for h in handles:
+        try:
+            if _window_exe(h) == "msedge.exe" and not re.search(r" and \d+ more pages? - ", win32gui.GetWindowText(h)):
+                win32gui.PostMessage(h, win32con.WM_CLOSE, 0, 0)
+        except Exception:  # already closed
+            continue
+
+
+def _replay(name: str, steps: list[dict], check: str | None, start_at: int, win: dict) -> str:
+    """One run of a job whose values are filled in and which the user allowed. win collects the browser windows this
+    run opened itself and every window it worked in."""
     todo = list(enumerate(steps, 1))[start_at - 1:]
     STEP.update(owner=None, before=set())
     t0 = time.time()
@@ -1583,10 +1613,16 @@ def _replay(name: str, steps: list[dict], check: str | None, start_at: int) -> s
             if not guard.confirm(f"This changes data on a web page. Allow it?\n\n{jobs.line(step)}\n{_window_title()[:80]}"):
                 return f"DENIED {where}: the user did not click Allow; steps before it are done"
         EXPECT.clear()
-        if step["action"] in ("open_app", "browse") and step["after"].get("title"):
+        opens = step["action"] in ("open_app", "browse") and bool(step["after"].get("title"))
+        if opens:
             EXPECT.update(step["after"])
+        there = _visible_windows() if opens else set()
         try:
             res = _run_action(**args, job=True)
+            h = desk.agent_hwnd()
+            win["used"].add(h)
+            if opens and h and h not in there and EXPECT["exe"] == "msedge.exe" and _is_expected(h):
+                win["opened"].add(h)   # new, and it shows the recorded page: not a window the user just opened
         finally:
             EXPECT.clear()
         if not res.startswith("DONE"):

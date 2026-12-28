@@ -71,6 +71,7 @@ What it cannot see: a file saved to a folder other than Downloads, or a control 
 - With `LOCAL_SCREEN_CONFIRM=all`, one **Allow** covers the whole job and shows its steps first. Without it, a replay starts without asking.
 - On your own PC, a replay's click on a web page button that starts with Save, Submit, Update, Create, Add, Post, Publish, Apply, Confirm, Approve, Import, Merge or Convert asks for a real click every time, whatever the setting. Buttons with other names ("OK", "Next"), other languages and desktop apps are not covered.
 - In the office VM (`LOCAL_SCREEN_WORKBENCH=1`) a replay does not ask before those buttons, because nobody sits at that PC. The VM protects your PC, not the website: wrong data in a job really reaches the site. Each row is checked only after it is submitted. Set `ask_submit` to `1` in the VM's `settings.json`, or `LOCAL_SCREEN_ASK_SUBMIT=1`, to be asked. Buying, sending, deleting, downloads and programs stay refused in both places.
+- When a job runs for many rows, it closes the browser windows its own earlier rows opened, once the next row is done and checked. It never closes a window it did not open, or one with more than one tab.
 - The job file is plain text on your PC and holds what was typed, except in password fields.
 
 ## 7. Privacy
