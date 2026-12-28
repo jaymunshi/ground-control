@@ -412,6 +412,43 @@ class NotFocused(Busy):
     """The agent window could not be brought to the front; no real input was sent."""
 
 
+def _in_the_way(h: int, x: int, y: int) -> str | None:
+    """Title of another app's window at screen point (x, y), where a click for h would land; None if the way is clear."""
+    at = user32.WindowFromPoint(wintypes.POINT(int(x), int(y)))
+    root = user32.GetAncestor(at, 2) if at else 0                    # GA_ROOT
+    if not root or root == h or own_window(root):
+        return None
+    if user32.GetAncestor(root, 3) == user32.GetAncestor(h, 3):      # GA_ROOTOWNER: its own dialog or menu
+        return None
+    return win32gui.GetWindowText(root) or None                      # no title: a menu, list or the taskbar
+
+
+def clear_path(h: int, x: int, y: int) -> None:
+    """Make sure a real click at (x, y) lands in h. A window can have the focus and still be covered: a click meant
+    for a spreadsheet went into Notepad (12-28). Raises NotFocused, before any click, if another window stays on top."""
+    for _ in range(2):
+        other = _in_the_way(h, x, y)
+        if not other:
+            return
+        for after in (win32con.HWND_TOPMOST, win32con.HWND_NOTOPMOST):   # up and back: works without focus rights
+            _try(lambda a=after: win32gui.SetWindowPos(h, a, 0, 0, 0, 0, win32con.SWP_NOMOVE | win32con.SWP_NOSIZE |
+                                                       win32con.SWP_NOACTIVATE))
+        time.sleep(0.15)
+    other = _in_the_way(h, x, y)
+    if other:
+        raise NotFocused(f"NOT DONE: the window '{other[:60]}' covers that spot, so nothing was clicked. Switch to "
+                         "it and minimize it, or switch to the window you want.")
+
+
+def focus_is_opaque() -> bool:
+    """LibreOffice dialogs report the whole dialog as the focused element, never the field in it (12-28)."""
+    try:
+        from pywinauto.uia_defines import IUIA
+        return _is_libreoffice() and IUIA().iuia.GetFocusedElement().CurrentControlType == 50032   # Window
+    except Exception:  # UIA unavailable
+        return False
+
+
 @contextmanager
 def real_input(h: int):
     """Borrow the real mouse and keyboard for one action on window h, then hand them back."""

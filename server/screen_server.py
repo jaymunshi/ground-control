@@ -156,6 +156,14 @@ def _switch(title: str) -> str:
         win32gui.ShowWindow(w.handle, win32con.SW_SHOWNOACTIVATE)  # restore without taking the user's focus
         time.sleep(0.4)
     desk.adopt(w.handle)
+    if os.environ.get("LOCAL_SCREEN_WORKBENCH") == "1":   # the agent's own PC: no user focus to protect, so show it
+        if not desk._focus(w.handle):
+            return (f"NOT DONE: Windows kept another window in front of '{w.window_text()[:60]}'. "
+                    "Minimize that one, then switch again")
+        return f"switched to '{w.window_text()[:60]}' (in front)"
+    if not desk.is_foreground(w.handle):
+        return (f"switched to '{w.window_text()[:60]}': the next steps act on it. It may still be behind another "
+                "window; it does not need focus")
     return f"switched to '{w.window_text()[:60]}' (it does not need focus)"
 
 
@@ -1127,6 +1135,7 @@ def _act(action, n, expect_name, text, keys, x, y, app, dy, seconds, path) -> st
         px = _xy(_monitor(), x, y)
         guard.ghost(*px)
         with desk.real_input(desk.agent_hwnd()):
+            desk.clear_path(desk.agent_hwnd(), *px)
             pyautogui.click(*px)
         return f"DONE: click_xy {x:.3f},{y:.3f} (real mouse)"
     if action == "type":
@@ -1196,6 +1205,7 @@ def _click(n, expect_name, double: bool) -> str:
     if via:
         return f"DONE: {what} [{n}] {el['type']} '{el['name']}' (direct: {via}, your mouse untouched)"
     with desk.real_input(desk.agent_hwnd()):
+        desk.clear_path(desk.agent_hwnd(), cx, cy)
         (pyautogui.doubleClick if double else pyautogui.click)(cx, cy)
     return f"DONE: {what} [{n}] {el['type']} '{el['name']}' (real mouse)"
 
@@ -1222,7 +1232,24 @@ def _type(text, n, expect_name) -> str:
     if field is not None and not multi and not keyboard and desk.direct_type(field, text):
         return f"DONE: set the field to {len(text)} chars (direct: Value, your keyboard untouched)"
     with desk.real_input(h):
-        if field is not None and not _focus_field(field, el_rect):
+        focused = field is None or _focus_field(field, el_rect)
+        if not focused and not multi and desk.focus_is_opaque() and (el_rect or _rect_of(field)):
+            # LibreOffice dialog: focus cannot be read, and a direct set shows as done but is lost (chart title,
+            # 12-28). Click the field, type like a person, then read the field back.
+            r = el_rect or _rect_of(field)
+            x, y = (r[0] + r[2]) // 2, (r[1] + r[3]) // 2
+            desk.clear_path(h, x, y)
+            pyautogui.click(x, y)
+            time.sleep(0.2)
+            desk.send_combo(["ctrl", "a"])
+            _paste(text)
+            time.sleep(0.2)
+            got = _value_of(field)
+            if got == text:
+                return f"DONE: typed {len(text)} chars (real keyboard, read back)"
+            return (f"NOT DONE: typed, but the field reads {got!r:.80}, not the text. It may have gone into another box: "
+                    "look at the window before the next step")
+        if not focused:
             if not multi and desk.direct_type(field, text):   # read back inside: the field now holds the text
                 return (f"DONE: set the field to {len(text)} chars (direct: Value, read back; the keyboard focus "
                         "could not be confirmed there)")
@@ -1244,6 +1271,21 @@ def _type(text, n, expect_name) -> str:
             desk.send_combo(["ctrl", "a"])   # a direct set replaces the text: do the same by keyboard
         _paste(text)
     return f"DONE: typed {len(text)} chars (real keyboard)"
+
+
+def _rect_of(field):
+    try:
+        r = field.rectangle()
+        return (r.left, r.top, r.right, r.bottom) if r.right > r.left and r.bottom > r.top else None
+    except Exception:  # control gone
+        return None
+
+
+def _value_of(field) -> str | None:
+    try:
+        return field.iface_value.CurrentValue or ""
+    except Exception:  # control gone or no value
+        return None
 
 
 def _has_focus(field) -> bool:
@@ -1274,7 +1316,9 @@ def _focus_field(field, rect) -> bool:
     if _has_focus(field) and _focused_type() in TYPEABLE:
         return True
     if rect:
-        pyautogui.click((rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2)
+        x, y = (rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2
+        desk.clear_path(desk.agent_hwnd(), x, y)
+        pyautogui.click(x, y)
         time.sleep(0.25)
         return _has_focus(field) and _focused_type() in TYPEABLE
     return False
@@ -1321,6 +1365,7 @@ def _drag(path) -> str:
     px = [_xy(mon, p[0], p[1]) for p in pts]
     guard.ghost(*px[0], click=False)
     with desk.real_input(desk.agent_hwnd()):
+        desk.clear_path(desk.agent_hwnd(), *px[0])
         pyautogui.moveTo(*px[0])
         pyautogui.mouseDown()
         try:

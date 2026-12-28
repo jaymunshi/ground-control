@@ -1,9 +1,13 @@
 # Changelog
 
-## 0.6.1 (2026-12-28): downloads behind a plain address
+## 0.6.1 (2026-12-28): download links, and no false "done"
 
 - The hard stop now also refuses addresses that ask for a file without ending in one, such as `?file=setup.exe`, `?export=download`, GitHub source archives and `ftp://`.
 - An address that gives no sign of a file can still start a download. The agent then stops, does not open the file and tells you, as before.
+- Fix: text typed into a LibreOffice dialog, such as a chart title, was reported as done but lost. It is now typed like a person would and read back; if the field does not hold the text, the reply is NOT DONE.
+- Fix: before a real mouse click, Ground Control checks that no other window covers the spot. It brings the right window up, or does not click and says which window is in the way.
+- Fix: in the office VM, `switch` puts the window in front and checks it. On your own PC it says when the window may still be behind another one.
+- Tests: `live_office` (office VM only).
 
 ## 0.6.0 (2026-12-27): saved jobs (experimental)
 
