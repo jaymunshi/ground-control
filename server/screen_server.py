@@ -22,6 +22,8 @@ import json
 import os
 import re
 import subprocess
+import tempfile
+import threading
 import time
 
 import mss
@@ -485,7 +487,15 @@ def _ocr_digits(line: str) -> str:
     return line
 
 
+CAPTURE = threading.Lock()   # one window capture at a time: the server froze once as two came together (12-28, cause not proven)
+
+
 def _window_image(h: int):
+    with CAPTURE:
+        return _capture(h)
+
+
+def _capture(h: int):
     """The window's own pixels via PrintWindow (PW_RENDERFULLCONTENT), also when other windows cover it:
     the agent window is often not in front. None if it cannot be captured."""
     import win32gui
@@ -1588,6 +1598,19 @@ def _replay(name: str, steps: list[dict], check: str | None, start_at: int) -> s
     return f"DONE: job '{name}': {took}; check passed: {check or 'window as recorded'}"
 
 
+def _freeze_log(path: str, after: float = 45.0, every: float = 10.0) -> None:
+    """If all of Python stands still (12-28: not even an HTTP answer), write where every thread is to `path`.
+    The timer runs outside the interpreter; a healthy server resets it every few seconds."""
+    import faulthandler
+    out = open(path, "a", encoding="utf-8")  # noqa: SIM115  stays open for the life of the server
+
+    def beat():
+        while True:
+            faulthandler.dump_traceback_later(after, file=out)
+            time.sleep(every)
+    threading.Thread(target=beat, daemon=True, name="freeze-log").start()
+
+
 def _work_gate() -> str | None:
     """Workbench tools honour the stop key and the pause, like screen_act."""
     return guard.CONTROL.check()
@@ -1604,6 +1627,8 @@ if __name__ == "__main__":
         token = os.environ.get("LOCAL_SCREEN_TOKEN", "")
         if len(token) < 24:
             raise SystemExit("LOCAL_SCREEN_TOKEN (24+ chars) is required for the http transport")
+        if os.environ.get("LOCAL_SCREEN_WORKBENCH") == "1":
+            _freeze_log(os.path.join(tempfile.gettempdir(), "ground-control-freeze.txt"))
         mcp.run("streamable-http", host=os.environ.get("LOCAL_SCREEN_HOST", "0.0.0.0"),  # noqa: S104  sandbox NAT only
                 port=int(os.environ.get("LOCAL_SCREEN_PORT", "8765")), streamable_http_path=f"/mcp/{token}")
     else:
