@@ -77,17 +77,30 @@ def act(action, name=None, kind=None, **k):
         check(f"record {action} {name}", False, r)
 
 
+def pages():
+    """Browser windows that show a page of this test."""
+    out = set()
+
+    def each(h, _):
+        if win32gui.IsWindowVisible(h) and win32gui.GetClassName(h) == "Chrome_WidgetWin_1" \
+                and win32gui.GetWindowText(h).startswith(("New contact - ", "Review contact - ", "Contact saved - ")):
+            out.add(h)
+        return True
+    win32gui.EnumWindows(each, None)
+    return out
+
+
 def main():
     desk.real_input = no_real_input
+    already = pages()
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    url, opened = f"http://127.0.0.1:{srv.server_port}/", []
+    url = f"http://127.0.0.1:{srv.server_port}/"
     answer = [True]
     guard.confirm = lambda q, result=None: asked.append(q) or answer[0]   # stands in for the person's click
     try:
         ss.job_record("add contact")
         act("open_app", app=url)
-        opened.append(desk.agent_hwnd())
         act("type", "Full name", "Edit", text="Ann Example")
         act("type", "Company", "Edit", text="Acme Test")
         act("click", "Newsletter", "CheckBox")
@@ -105,7 +118,6 @@ def main():
                     ("D'Arcy {x} & Co", "50% Test", "Lead", "West")):
             asked.clear()
             r = ss.job_run("add contact", dict(zip(("name", "company", "kind", "region"), who)))
-            opened.append(desk.agent_hwnd())
             want = " / ".join((who[0], who[1], "yes", who[2], who[3]))
             if "'" in who[0]:
                 want = None   # the test page itself cannot hold a quote; the typed text is checked below
@@ -114,7 +126,6 @@ def main():
         rows = [dict(zip(("name", "company", "kind", "region"), (f"Row {n}", "Batch Test", "Lead", "West"))) for n in (1, 2, 3)]
         asked.clear()
         r = ss.job_run("add contact", rows=rows)
-        opened.append(desk.agent_hwnd())
         check("three rows into the form", r.startswith("DONE") and [x.split(" /")[0] for x in saved[-3:]] ==
               ["Row 1", "Row 2", "Row 3"] and len(asked) == 3, r)
         count = len(saved)
@@ -132,10 +143,8 @@ def main():
         os.environ["LOCAL_SCREEN_WORKBENCH"] = ""
         answer[0], count = False, len(saved)
         r = ss.job_run("add contact", {"name": "No One", "company": "None Test", "kind": "Lead", "region": "South"})
-        opened.append(desk.agent_hwnd())
         check("Deny: nothing is submitted", r.startswith("DENIED") and len(saved) == count, r)
         act("open_app", app=url)
-        opened.append(desk.agent_hwnd())
         ss.job_record("tick")
         act("click", "Newsletter", "CheckBox")
         r = ss.job_save()
@@ -148,7 +157,6 @@ def main():
             check(f"check box {want}", r.startswith("DONE") and box.strip() == "[x]", f"{r} {box}")
         ss.job_record("login")
         act("open_app", app=url)
-        opened.append(desk.agent_hwnd())
         # typing a password needs the real keyboard, blocked here: record what the server saw of the field instead
         els, _t = ss._elements(None, ss.MAX_FILTERED)
         field = ss._control(next(e["ref"] for e in els if e["name"] == "Password" and e["type"] == "Edit"))
@@ -157,12 +165,10 @@ def main():
         text = open(ss.jobs.file_of("login"), encoding="utf-8").read()
         check("the password is not in the file", r.startswith("DONE") and "hunter2" not in text and '"secret": true' in text, r)
         r = ss.job_run("login")
-        opened.append(desk.agent_hwnd())
         check("replay stops for the person to type it", r.startswith("NOT DONE: stopped at step 2") and "password" in r, r)
     finally:
-        for h in {h for h in opened if h and win32gui.IsWindow(h)}:
-            if any(t in win32gui.GetWindowText(h) for t in ("New contact", "Review contact", "Contact saved")):
-                win32gui.PostMessage(h, win32con.WM_CLOSE, 0, 0)
+        for h in pages() - already:            # every row of a job opens its own window
+            win32gui.PostMessage(h, win32con.WM_CLOSE, 0, 0)
         time.sleep(1)
     print("ALL PASS" if all(results) else "FAILED", len(results))
     return 0 if all(results) else 1
