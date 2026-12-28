@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2 (2026-12-28): the office VM works without you
+
+- In the office VM, saved jobs no longer ask for **Allow** before Save or Submit on a web page. Set `ask_submit` to `1` there to be asked again. On your own PC they still ask every time.
+- Buying, sending, deleting, downloads and opening programs are still refused in both places.
+
 ## 0.6.1 (2026-12-28): download links, and no false "done"
 
 - The hard stop now also refuses addresses that ask for a file without ending in one, such as `?file=setup.exe`, `?export=download`, GitHub source archives and `ftp://`.

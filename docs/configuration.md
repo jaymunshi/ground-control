@@ -12,6 +12,7 @@ Ground Control reads environment variables. Set them as **user** variables (`set
 | `LOCAL_SCREEN_GHOST` | `1` | `0`, `1` | The orange ghost cursor that shows where the agent acts. Screen recorders see it; the agent's own screenshots do not. |
 | `LOCAL_SCREEN_CONFIRM` | `off` | `off`, `all` | `all`: every action except `wait` needs your click on Allow. |
 | `LOCAL_SCREEN_DRY_RUN` | `0` | `0`, `1` | `1`: actions are described, not done. Reading tools still work. |
+| `LOCAL_SCREEN_ASK_SUBMIT` | `0` | `0`, `1` | Office VM only. `1`: saved jobs ask for Allow before Save or Submit on a web page. On your own PC they always ask, whatever this says. |
 | `LOCAL_SCREEN_HUD` | `1` | `0`, `1` | The status strip at the top of the work screen. |
 | `LOCAL_SCREEN_COOLDOWN` | `0` | seconds | A pause before each action. Use it to rest a laptop GPU during long runs. |
 | `LOCAL_SCREEN_URL_TYPE_S` | `0` | seconds per character | Types URLs at human speed for demo videos. |

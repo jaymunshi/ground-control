@@ -156,7 +156,7 @@ class Panel:
         if bad:
             self.status.config(text=f"Not saved: {', '.join(bad)} must be numbers", foreground="#b00020")
             return
-        p = gcconfig.save(self.values())
+        p = gcconfig.save({**gcconfig.load(), **self.values()})   # keep settings the panel does not show
         self.status.config(text=f"Saved to {p}. Applies to the next action.", foreground="#1b6e2a")
 
     def start_voice(self) -> None:

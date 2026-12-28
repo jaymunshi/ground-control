@@ -120,6 +120,16 @@ def main():
         count = len(saved)
         r = ss.job_run("add contact", rows=[rows[0], {"name": "x"}])
         check("a bad row stops everything before the first click", r.startswith("NOT DONE: row 2") and len(saved) == count, r)
+        asked.clear()
+        os.environ["LOCAL_SCREEN_WORKBENCH"] = "1"   # the agent's own PC: a replay submits without asking
+        r = ss.job_run("add contact", rows=rows[:2])
+        check("office VM: two rows submitted, nobody asked", r.startswith("DONE") and not asked
+              and len(saved) == count + 2, f"{r} {asked}")
+        os.environ["LOCAL_SCREEN_ASK_SUBMIT"] = "1"
+        r = ss.job_run("add contact", rows=rows[:1])
+        check("office VM with ask_submit=1: asked", r.startswith("DONE") and len(asked) == 1, asked)
+        os.environ["LOCAL_SCREEN_ASK_SUBMIT"] = ""
+        os.environ["LOCAL_SCREEN_WORKBENCH"] = ""
         answer[0], count = False, len(saved)
         r = ss.job_run("add contact", {"name": "No One", "company": "None Test", "kind": "Lead", "region": "South"})
         opened.append(desk.agent_hwnd())

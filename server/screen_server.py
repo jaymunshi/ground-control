@@ -1548,6 +1548,12 @@ def job_run(name: str, values: dict[str, str] | None = None, start_at: int = 1,
     return f"DONE: job '{job['name']}' ran for {len(rows)} rows in {time.time() - t0:.1f} s, no model calls; every check passed"
 
 
+def _asks_submit() -> bool:
+    """Must a person allow each Save or Submit of a replay? Always on the user's own PC. The office VM is the agent's
+    PC and nobody sits at it, so there it does not ask unless ask_submit=1 (Jay's decision, 12-28)."""
+    return os.environ.get("LOCAL_SCREEN_WORKBENCH") != "1" or gcconfig.get("ask_submit") == "1"
+
+
 def _replay(name: str, steps: list[dict], check: str | None, start_at: int) -> str:
     """One run of a job whose values are filled in and which the user allowed."""
     todo = list(enumerate(steps, 1))[start_at - 1:]
@@ -1563,7 +1569,7 @@ def _replay(name: str, steps: list[dict], check: str | None, start_at: int) -> s
         if not args:
             continue   # the check box already has the wanted tick
         if step["action"] in ("click", "double_click") and jobs.WRITES.search(args.get("expect_name") or "") \
-                and _where().startswith("browser"):
+                and _where().startswith("browser") and _asks_submit():
             if not guard.confirm(f"This changes data on a web page. Allow it?\n\n{jobs.line(step)}\n{_window_title()[:80]}"):
                 return f"DENIED {where}: the user did not click Allow; steps before it are done"
         EXPECT.clear()

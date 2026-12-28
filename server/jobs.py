@@ -17,7 +17,7 @@ NOT_REPLAYABLE = ("click_xy", "drag")           # a position means nothing once 
 ARGS = ("text", "keys", "app", "dy", "seconds")
 NAME = re.compile(r"[a-z0-9][a-z0-9 _-]{0,59}", re.I)
 BLANK = re.compile(r"\{([a-z][a-z0-9_]*)\}")
-# In a web page these change someone's records: they ask for a click on Allow at every replay
+# In a web page these change someone's records: on the user's own PC they ask for a click on Allow at every replay
 WRITES = re.compile(r"^(save|submit|update|create|add|post|publish|apply|confirm|approve|import|merge|convert)\b", re.I)
 
 REC: dict = {"name": None, "steps": []}         # the job being recorded, if any

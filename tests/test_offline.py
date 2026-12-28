@@ -80,6 +80,19 @@ def test_clamp_and_describe():
     assert ss._describe("type", None, None, "abc", None, None, None, None, None, None) == "type 3 chars"
 
 
+
+def test_submit_question():
+    import screen_server as ss
+    keep = {k: os.environ.get(k) for k in ("LOCAL_SCREEN_WORKBENCH", "LOCAL_SCREEN_ASK_SUBMIT")}
+    try:
+        for vm, ask, want in (("", "", True), ("", "0", True), ("", "1", True), ("1", "0", False), ("1", "1", True)):
+            os.environ.update(LOCAL_SCREEN_WORKBENCH=vm, LOCAL_SCREEN_ASK_SUBMIT=ask)
+            assert ss._asks_submit() is want, (vm, ask)
+    finally:
+        for k, v in keep.items():
+            os.environ.pop(k, None) if v is None else os.environ.update({k: v})
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

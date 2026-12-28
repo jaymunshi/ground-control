@@ -11,6 +11,7 @@ DEFAULTS = {
     "monitor": "",            # left | right | primary | 1, 2 ... (needed with 2+ screens)
     "takeover": "off",        # off | pause: your mouse on the work screen pauses the agent
     "confirm": "off",         # off | all: a real click before every action
+    "ask_submit": "0",        # office VM: 1 = saved jobs ask before Save/Submit on a web page (your own PC always asks)
     "dry_run": "0",           # 1: describe actions, do nothing
     "hud": "1",               # the status strip on the work screen
     "ghost": "1",             # the agent's cursor marker
