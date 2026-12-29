@@ -301,6 +301,12 @@ def _is_libreoffice() -> bool:
         return False
 
 
+def label_only() -> bool:
+    """LibreOffice: a radio button or check box answers a click on its circle, box or text, not on the empty rest of
+    its row. The middle of a short one ('All') is empty."""
+    return _is_libreoffice()
+
+
 def _selected(el) -> bool:
     """After Select: is the item selected now? Some apps accept the call and do nothing."""
     for _ in range(4):
@@ -531,8 +537,10 @@ def real_input(h: int):
     try:
         yield
     finally:
-        # never hand the keyboard back to a notification: that blocked every next step (12-28)
-        if prev_fg and prev_fg != h and win32gui.IsWindow(prev_fg) and not _is_notification(prev_fg):
+        # never hand the keyboard back to a notification: that blocked every next step (12-28). In the office VM keep
+        # it: there is no user to give it to, and Explorer drops its naming box when the window loses it (12-28).
+        own_pc = os.environ.get("LOCAL_SCREEN_WORKBENCH") == "1"
+        if prev_fg and prev_fg != h and not own_pc and win32gui.IsWindow(prev_fg) and not _is_notification(prev_fg):
             try:
                 _focus(prev_fg)
             except Exception:  # Windows can refuse a focus change; the user clicks their window

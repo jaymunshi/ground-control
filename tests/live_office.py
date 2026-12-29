@@ -1,5 +1,6 @@
-"""Live check in the office VM: a chart title typed into LibreOffice's wizard is really in the saved file, and a
-switch or a click never ends up in a window that covers the wanted one. Uses the real mouse and keyboard, so it runs
+"""Live check in the office VM: a chart title typed into LibreOffice's wizard is really in the saved file, a radio
+button that says DONE is selected, new folders get their names, and a switch or a click never ends up in a window that
+covers the wanted one. Uses the real mouse and keyboard, so it runs
 only where LOCAL_SCREEN_WORKBENCH=1 (the agent's own PC)."""
 import os
 import subprocess
@@ -71,6 +72,45 @@ def notification():
     return h if win32gui.GetClassName(h) == "Windows.UI.Core.CoreWindow" else None
 
 
+def ticked(name):
+    return next((e["state"] for e in ss._elements()[0] if e["type"] == "RadioButton" and e["name"] == name), None)
+
+
+def pdf_options():
+    """Short names like 'All' leave the middle of their row empty: a click there changed nothing (12-28)."""
+    act("click", "File", "MenuItem")
+    act("click", "Export as PDF...", "MenuItem")
+    time.sleep(1)
+    for name in ("All", "Pages:", "Selection/Selected sheet(s)", "All"):
+        r = act("click", name, "RadioButton")
+        check(f"PDF Options: '{name}' is selected", r.startswith("DONE") and ticked(name) == " [x]", r)
+    act("key", keys="esc")
+
+
+def folders(note):
+    """New folder, name, enter, while another window had the keyboard before."""
+    work = os.path.join(r"C:\gc\work", f"names-{os.getpid()}")
+    os.makedirs(work)
+    act("open_app", app="explorer", text=work)
+    time.sleep(1)
+    h = desk.agent_hwnd()
+    try:
+        for k in range(3):
+            desk._bring_to_front(note)
+            act("key", keys="ctrl+shift+n")
+            act("type", text=f"Folder {k}")
+            r = act("key", keys="enter")
+            time.sleep(0.6)
+            check(f"folder {k + 1} has its name", os.path.isdir(os.path.join(work, f"Folder {k}")), r)
+    finally:
+        if win32gui.IsWindow(h) and os.path.basename(work) in win32gui.GetWindowText(h):
+            win32gui.PostMessage(h, win32con.WM_CLOSE, 0, 0)
+        time.sleep(1)
+        for d in os.listdir(work):
+            os.rmdir(os.path.join(work, d))   # only empty folders this test made
+        os.rmdir(work)
+
+
 def main():
     out = os.path.join(r"C:\gc\work", f"office-{os.getpid()}.ods")
     act("open_app", app="notepad")
@@ -129,6 +169,9 @@ def main():
     r = act("click_xy", x=x, y=y)
     check("a click while covered reaches the spreadsheet", bool(covered) and r.startswith("DONE")
           and desk._in_the_way(calc, *ss._xy(m, x, y)) is None, f"was covered by {covered}; {r[:80]}; front {before}")
+    act("switch", text=os.path.basename(out))
+    pdf_options()
+    folders(note)
     for h in (note, calc):
         if win32gui.IsWindow(h):
             win32gui.PostMessage(h, win32con.WM_CLOSE, 0, 0)

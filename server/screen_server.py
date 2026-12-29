@@ -1203,6 +1203,9 @@ def _click(n, expect_name, double: bool) -> str:
     if stop:
         return stop
     cx, cy = (el["rect"][0] + el["rect"][2]) // 2, (el["rect"][1] + el["rect"][3]) // 2
+    box = el["type"] in ("RadioButton", "CheckBox")
+    if box and desk.label_only():
+        cx = min(cx, el["rect"][0] + (el["rect"][3] - el["rect"][1]) // 2)   # the circle or box itself
     bad = _off_screen([(cx, cy)])
     if bad:
         return bad
@@ -1214,10 +1217,24 @@ def _click(n, expect_name, double: bool) -> str:
     via = desk.direct_click(el["ref"], double) if el["type"] not in TYPEABLE or pick_only else None
     if via:
         return f"DONE: {what} [{n}] {el['type']} '{el['name']}' (direct: {via}, your mouse untouched)"
+    before = _tick(el["ref"], el["type"]) if box and not double else ""
     with desk.real_input(desk.agent_hwnd()):
         desk.clear_path(desk.agent_hwnd(), cx, cy)
         (pyautogui.doubleClick if double else pyautogui.click)(cx, cy)
+    if before and not _box_changed(el, before):
+        return (f"NOT DONE: clicked [{n}] {el['type']} '{el['name']}' (real mouse) but it still shows{before}; it may "
+                "be greyed out, or need another option first")
     return f"DONE: {what} [{n}] {el['type']} '{el['name']}' (real mouse)"
+
+
+def _box_changed(el, before: str) -> bool:
+    """After a real click on a radio button or check box: did it take? True when there is no way to tell."""
+    for _ in range(6):
+        now = _tick(el["ref"], el["type"])
+        if now != before or not now or (el["type"] == "RadioButton" and now == " [x]"):
+            return True
+        time.sleep(0.15)
+    return False
 
 
 def _type(text, n, expect_name) -> str:

@@ -7,6 +7,9 @@
 - Office VM: the watchdog now also notices a server that is frozen with its port still open, and restarts the VM if Windows cannot end it. This happened once in testing; the cause is not known. A frozen server now writes where it stood to `%TEMP%\ground-control-freeze.txt`.
 - Fix: a Windows notification that holds the keyboard or covers the spot to click no longer blocks the agent. It is moved to the Notification Center with its own button; nothing in it is accepted.
 - Fix: a job that ran for many rows left one browser window open per row. Each row's window is now closed once the next row is done and checked; the last one stays open. Windows the job did not open, and windows with more than one tab, are never closed.
+- Fix: in LibreOffice, a click on a radio button or check box with a short name (such as "All" in PDF Options) said DONE but changed nothing. The circle or box itself is now clicked.
+- After a real mouse click on a radio button or check box, its state is read back. If it did not change, the reply is NOT DONE.
+- Fix, office VM: a new folder in File Explorer kept the name "New folder", because the naming box closed before the name was typed. On your own PC this can still happen when you are using another window: the keyboard goes back to you after each step. The reply is then NOT DONE.
 - Only one window capture runs at a time. The control panel keeps settings it does not show.
 
 ## 0.6.1 (2026-12-28): download links, and no false "done"
