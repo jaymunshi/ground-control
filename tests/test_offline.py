@@ -93,6 +93,30 @@ def test_submit_question():
             os.environ.pop(k, None) if v is None else os.environ.update({k: v})
 
 
+def test_stop_key_unreadable():
+    import guard
+    old, guard.KEY_POLL_S = guard.native.stop_keys_down, 0
+    state = guard.CONTROL.state, guard.CONTROL.reason
+    guard.native.stop_keys_down = lambda: 1 / 0
+    try:
+        guard._stop_watcher()
+        assert guard.CONTROL.state == "stopped" and "cannot be read" in guard.CONTROL.reason
+    finally:
+        guard.native.stop_keys_down = old
+        guard.CONTROL.set(*state)
+
+
+def test_refused_keys_any_spelling():
+    import screen_server as ss
+    refused = ss.REFUSED_KEYS | ss.host.REFUSED_KEYS
+    for combo in ss.REFUSED_KEYS:
+        assert ss._canonical(combo) in refused, combo
+    for combo in ("del", "shift+del", "shift+ctrl+delete", "Ctrl + Shift + Del", "f4+alt", "super+l", "ctrl+return"):
+        assert ss._canonical(combo) in refused, combo
+    for combo in ("ctrl+c", "enter", "ctrl+s", "tab"):
+        assert ss._canonical(combo) not in refused, combo
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

@@ -14,7 +14,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SERVER = os.path.join(HERE, "screen_server.py")
-NEEDED = ("mss", "pyautogui", "pywinauto", "mcp", "PIL", "requests")
+WINDOWS = sys.platform == "win32"
+NEEDED = ("mss", "mcp", "PIL", "requests") + (("pyautogui", "pywinauto") if WINDOWS else ("Xlib", "gi"))
 
 
 def has_packages() -> bool:
@@ -22,6 +23,8 @@ def has_packages() -> bool:
 
 
 def registry_python() -> str:
+    if not WINDOWS:
+        return ""
     try:
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as k:
@@ -33,7 +36,7 @@ def registry_python() -> str:
 def candidates() -> list[str]:
     root = os.path.dirname(HERE)
     found = [os.environ.get("LOCAL_SCREEN_PYTHON", ""), registry_python(),
-             os.path.join(root, ".venv", "Scripts", "python.exe")]
+             os.path.join(root, ".venv", *(("Scripts", "python.exe") if WINDOWS else ("bin", "python")))]
     return [p for p in found if p and os.path.isfile(p)]
 
 
@@ -50,7 +53,7 @@ def main() -> int:
         if not same(py, sys.executable):
             return subprocess.run([py, SERVER], check=False).returncode
     sys.stderr.write("Ground Control: no Python with its packages was found. "
-                     "Run setup.ps1 in the plugin folder, then restart Claude Code.\n")
+                     f"Run {'setup.ps1' if WINDOWS else 'setup.sh'} in the plugin folder, then restart Claude Code.\n")
     return 1
 
 

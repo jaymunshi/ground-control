@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import sys
 import time
 from urllib.parse import parse_qsl, unquote, urlsplit
 
@@ -19,6 +20,9 @@ PROGRAMS = (".exe", ".bat", ".cmd", ".com", ".ps1", ".psm1", ".psd1", ".vbs", ".
             ".application", ".appref-ms", ".lnk", ".url", ".scr", ".pif", ".hta", ".reg", ".cpl", ".msc", ".inf",
             ".chm", ".dll", ".jar", ".jnlp", ".gadget", ".settingcontent-ms", ".library-ms", ".search-ms", ".py",
             ".pyw", ".pyz", ".sh", ".rdp", ".vhd", ".vhdx", ".img", ".iso", ".diagcab", ".xll", ".wll", ".ppa")
+if sys.platform != "win32":
+    PROGRAMS += (".desktop", ".appimage", ".run", ".deb", ".rpm", ".snap", ".flatpakref", ".flatpakrepo", ".bash",
+                 ".zsh", ".fish", ".csh", ".pl", ".rb", ".so", ".bin", ".elf")
 MACROS = (".xlsm", ".xlsb", ".xltm", ".xlam", ".xla", ".docm", ".dotm", ".pptm", ".potm", ".ppam", ".ppsm", ".sldm",
           ".slk", ".iqy", ".one")
 ARCHIVES = (".zip", ".rar", ".7z", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".cab", ".zst")
@@ -28,6 +32,8 @@ NEVER_OPEN = PROGRAMS + MACROS + ARCHIVES
 SAVED_BY_BROWSER = NEVER_OPEN + (".dmg", ".pkg", ".apk", ".deb", ".rpm", ".doc", ".docx", ".xls", ".xlsx", ".ppt",
                                  ".pptx", ".odt", ".ods", ".odp", ".rtf", ".csv", ".tsv", ".epub", ".bin")
 BROWSERS = {"msedge.exe", "chrome.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "arc.exe"}
+LINUX_BROWSERS = ("firefox", "chrome", "chromium", "msedge", "microsoft-edge", "brave", "opera", "vivaldi", "epiphany",
+                  "librewolf", "waterfox", "zen-browser", "falkon", "konqueror", "midori", "tor browser", "navigator")
 SAVE_KEYS = {"ctrl+s", "ctrl+shift+s", "ctrl+j", "ctrl+p", "ctrl+o"}
 DOWNLOAD_NAME = re.compile(r"^(free |direct |start |click (here )?to )?downloads?\b"
                            r"|^save (link|image|picture|target|page|video|audio|as)\b|^keep( anyway)?$|^open file\b"
@@ -36,14 +42,31 @@ LOCAL_SCHEMES = ("file:", "javascript:", "data:", "blob:", "edge:", "chrome:", "
 WHY = "Ground Control never downloads files from web pages or runs them; the user does that themselves"
 
 
+def is_browser(exe: str, window_class: str = "") -> bool:
+    """Linux: package names vary, so look for the browser's name in the program file and in the window class."""
+    return exe in BROWSERS or any(b in exe or b in window_class for b in LINUX_BROWSERS)
+
+
+def _runs_as_program(path: str) -> bool:
+    """Linux programs need no file ending: look at how the file starts."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(4)
+    except OSError:                                # not a real file here: only the name counts
+        return False
+    return head == b"\x7fELF" or head[:2] == b"#!"
+
+
 def refused_file(path: str) -> str | None:
     """A path or file name that must never be opened. Windows drops trailing dots and spaces, so do the same."""
     name = path.strip().strip('"').rstrip(". ").lower()
-    if ":" in os.path.basename(name):          # an alternate data stream (setup.txt:evil.exe)
+    if sys.platform == "win32" and ":" in os.path.basename(name):          # an alternate data stream (setup.txt:evil.exe)
         return f"REFUSED: '{path}' is not a plain file name"
     if name.endswith(NEVER_OPEN):
         return (f"REFUSED: '{os.path.basename(name)}' is a program, script, macro file or archive. Ground Control "
                 "never opens those; the user does that themselves")
+    if sys.platform != "win32" and _runs_as_program(path.strip().strip('"')):
+        return f"REFUSED: '{os.path.basename(path)}' is a program or script. The user opens those themselves"
     return None
 
 
@@ -156,6 +179,8 @@ def refused_open(h: int, name: str | None = None) -> str | None:
 
 
 def downloads_dir() -> str:
+    if sys.platform != "win32":
+        return _xdg_downloads()
     try:
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
@@ -163,6 +188,19 @@ def downloads_dir() -> str:
             return os.path.expandvars(winreg.QueryValueEx(k, "{374DE290-123F-4565-9164-39C4925E467B}")[0])
     except OSError:
         return os.path.join(os.path.expanduser("~"), "Downloads")
+
+
+def _xdg_downloads() -> str:
+    """The Downloads folder has another name in other languages: user-dirs.dirs knows it."""
+    home = os.path.expanduser("~")
+    try:
+        with open(os.path.join(home, ".config", "user-dirs.dirs"), encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("XDG_DOWNLOAD_DIR="):
+                    return line.split("=", 1)[1].strip().strip('"').replace("$HOME", home)
+    except OSError:
+        pass
+    return os.path.join(home, "Downloads")
 
 
 def download_names(folder: str | None = None) -> set[str]:
@@ -174,7 +212,10 @@ def download_names(folder: str | None = None) -> set[str]:
 
 def _created(folder: str, name: str) -> float:
     try:
-        return os.path.getctime(os.path.join(folder, name))
+        full = os.path.join(folder, name)
+        if sys.platform == "win32":
+            return os.path.getctime(full)
+        return min(os.path.getctime(full), os.path.getmtime(full))   # Linux: ctime also moves on a rename
     except OSError:   # renamed or removed meanwhile
         return float("inf")
 

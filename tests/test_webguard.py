@@ -46,7 +46,8 @@ def test_typing():
         assert w.typed_in_browser(bad), bad
     for ok in ("ribeye steak", "jay@example.com", "budget.xlsx", "https://example.com/page", "a.exe file help"):
         assert not w.typed_in_browser(ok), ok
-    for bad in ("powershell -c calc", "cmd", "C:\\x\\setup.exe", "evil.exe", '"C:\\Windows\\System32\\cmd.exe" /c dir'):
+    shells = ("powershell -c calc", "cmd") if os.name == "nt" else ("sh -c id", "bash")
+    for bad in (*shells, "C:\\x\\setup.exe", "evil.exe", '"C:\\Windows\\System32\\cmd.exe" /c dir'):
         assert w.typed_in_explorer(bad), bad
     for ok in ("expenses-2026-12", "receipt-01.pdf", os.path.expanduser("~")):
         assert not w.typed_in_explorer(ok), ok

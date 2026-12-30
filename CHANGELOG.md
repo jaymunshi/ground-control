@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 (2026-12-30): Linux preview
+
+- **Linux, X11 desktops only (preview):** the same tools, stop key, Allow dialog and refusals. Set up with `sh setup.sh`; see [docs/linux.md](docs/linux.md). In a Wayland session every tool refuses and says why.
+- Not on Linux yet: saved jobs, the control panel, voice and the office VM.
+- **Fix, safety, also on Windows:** some refused key combinations got through when written another way, such as `del` for `delete` or `shift+ctrl+delete` for `ctrl+shift+delete`. All spellings now count as the same keys.
+- If the stop key can no longer be read, the agent stops.
+- The Windows code moved into its own files (`host_win.py`, `guard_win.py`). It is meant to behave as before.
+
 ## 0.6.2 (2026-12-28): the office VM works without you
 
 - In the office VM, saved jobs no longer ask for **Allow** before Save or Submit on a web page. Set `ask_submit` to `1` there to be asked again. On your own PC they still ask every time.

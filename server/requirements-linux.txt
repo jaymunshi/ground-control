@@ -1,0 +1,5 @@
+mcp==2.4.0
+mss==10.2.0
+pillow==13.0.0
+python-xlib==0.33
+requests==2.34.2

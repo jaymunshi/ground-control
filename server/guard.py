@@ -11,25 +11,25 @@
 """
 from __future__ import annotations
 
-import ctypes
-import os
 import queue
+import sys
 import threading
 import time
-from ctypes import wintypes
 
 import mss
 
 import gcconfig
 
-user32 = ctypes.windll.user32
-kernel32 = ctypes.windll.kernel32
+if sys.platform == "win32":
+    import guard_win as native
+else:
+    import guard_x11 as native
+cursor = native.cursor
+_blocked = native.blocked      # synthetic clicks and keys that a confirm dialog refused
 
 DEADBAND_PX = 24          # cursor movement smaller than this is not a takeover
 KEY_POLL_S = 0.03
-VK_CONTROL, VK_MENU, VK_Q = 0x11, 0x12, 0x51   # Ctrl+Alt+Q = stop
 CONFIRM_TIMEOUT_S = 60    # no click in time = deny
-WDA_EXCLUDEFROMCAPTURE = 0x11
 
 
 class PinError(RuntimeError):
@@ -69,17 +69,14 @@ def pick_monitor(value: str, mons: list[dict]) -> dict:
 
 
 def work_monitor() -> dict:
+    problem = native.problem()
+    if problem:                      # no working stop key or physical confirm here: every tool refuses
+        raise PinError(problem)
     return pick_monitor(gcconfig.get("monitor"), monitors())
 
 
 def inside(m: dict, x: int, y: int) -> bool:
     return m["left"] <= x < m["left"] + m["width"] and m["top"] <= y < m["top"] + m["height"]
-
-
-def cursor() -> tuple[int, int]:
-    pt = wintypes.POINT()
-    user32.GetCursorPos(ctypes.byref(pt))
-    return pt.x, pt.y
 
 
 # ---------------------------------------------------------------- takeover and stop
@@ -137,15 +134,16 @@ class Control:
 CONTROL = Control()
 
 
-def _key(vk: int) -> bool:
-    return bool(user32.GetAsyncKeyState(vk) & 0x8000)
-
-
 def _stop_watcher() -> None:
     down = False
     while True:
         time.sleep(KEY_POLL_S)
-        now_down = _key(VK_CONTROL) and _key(VK_MENU) and _key(VK_Q)
+        try:
+            now_down = native.stop_keys_down()
+        except Exception as e:  # no stop key means no agent
+            CONTROL.set("stopped", f"STOPPED: the stop key Ctrl+Alt+Q cannot be read ({type(e).__name__}). "
+                                   "Restart Ground Control.")
+            return
         if now_down and not down and time.time() > CONTROL.quiet_until:
             CONTROL.set("stopped", "STOPPED: the user pressed Ctrl+Alt+Q. To continue, the agent calls "
                                    "screen_act(action='resume') and the user clicks Allow.")
@@ -158,72 +156,6 @@ _ui_q: queue.Queue = queue.Queue()
 _ui_ready = threading.Event()
 _ui_ok = False
 _last_action = ""
-
-# low-level hook plumbing (64-bit safe signatures)
-LRESULT = ctypes.c_ssize_t
-HOOKPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
-user32.SetWindowsHookExW.argtypes = (ctypes.c_int, HOOKPROC, wintypes.HINSTANCE, wintypes.DWORD)
-user32.SetWindowsHookExW.restype = wintypes.HHOOK
-user32.CallNextHookEx.argtypes = (wintypes.HHOOK, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
-user32.CallNextHookEx.restype = LRESULT
-user32.UnhookWindowsHookEx.argtypes = (wintypes.HHOOK,)
-user32.GetAncestor.argtypes = (wintypes.HWND, wintypes.UINT)
-user32.GetAncestor.restype = wintypes.HWND
-user32.GetWindowLongPtrW.argtypes = (wintypes.HWND, ctypes.c_int)
-user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
-user32.SetWindowLongPtrW.argtypes = (wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t)
-user32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
-user32.SetWindowDisplayAffinity.argtypes = (wintypes.HWND, wintypes.DWORD)
-kernel32.GetModuleHandleW.argtypes = (wintypes.LPCWSTR,)
-kernel32.GetModuleHandleW.restype = wintypes.HMODULE  # 64-bit handle: the default int cut it and the hooks failed
-
-
-class MSLLHOOKSTRUCT(ctypes.Structure):
-    _fields_ = [("pt", wintypes.POINT), ("mouseData", wintypes.DWORD), ("flags", wintypes.DWORD),
-                ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
-
-
-class KBDLLHOOKSTRUCT(ctypes.Structure):
-    _fields_ = [("vkCode", wintypes.DWORD), ("scanCode", wintypes.DWORD), ("flags", wintypes.DWORD),
-                ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
-
-
-BUTTON_MSGS = {0x201, 0x202, 0x203, 0x204, 0x205, 0x207, 0x208}
-LLMHF_INJECTED, LLKHF_INJECTED = 0x1, 0x10
-_blocked = {"mouse": 0, "keys": 0}
-
-
-@HOOKPROC
-def _mouse_hook(code, wparam, lparam):
-    if code == 0 and wparam in BUTTON_MSGS:
-        info = ctypes.cast(lparam, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
-        if info.flags & LLMHF_INJECTED:
-            _blocked["mouse"] += 1
-            return 1                                 # drop synthetic clicks while a confirm is open
-    return user32.CallNextHookEx(None, code, wparam, lparam)
-
-
-@HOOKPROC
-def _key_hook(code, wparam, lparam):
-    if code == 0:
-        info = ctypes.cast(lparam, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
-        if info.flags & LLKHF_INJECTED:
-            _blocked["keys"] += 1
-            return 1                                 # drop synthetic keys while a confirm is open
-    return user32.CallNextHookEx(None, code, wparam, lparam)
-
-
-def _root_hwnd(widget) -> int:
-    return user32.GetAncestor(widget.winfo_id(), 2) or widget.winfo_id()  # GA_ROOT
-
-
-def _hide_from_capture(widget, click_through: bool) -> None:
-    hwnd = _root_hwnd(widget)
-    user32.SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE)
-    if click_through:  # layered + transparent + toolwindow + no-activate
-        ex = user32.GetWindowLongPtrW(hwnd, -20)
-        user32.SetWindowLongPtrW(hwnd, -20, ex | 0x80000 | 0x20 | 0x80 | 0x8000000)
-
 
 def _ui_thread() -> None:
     global _ui_ok
@@ -251,8 +183,9 @@ def _ui_thread() -> None:
                     _glide(root, ghost, *payload)
                 elif kind == "ghost_vis":
                     if ghost is not None and ghost._xy is not None:   # never shown yet: stay hidden
-                        ghost.attributes("-alpha", 1.0 if payload[0] else 0.0)
-                        ghost.update_idletasks()
+                        native.show(ghost, payload[0])
+                    if hud is not None and not native.HIDDEN_FROM_CAPTURE:
+                        native.show(hud, payload[0])
                     if payload[1] is not None:
                         payload[1].set()
         except queue.Empty:
@@ -276,7 +209,7 @@ def _make_hud(tk, root):
     top._label = label
     top._monitor = m
     _paint_hud(top)
-    _hide_from_capture(top, click_through=True)
+    native.style_overlay(top, hide=True)
     return top
 
 
@@ -291,7 +224,6 @@ def _make_ghost(tk, root):
     g.overrideredirect(True)
     g.attributes("-topmost", True)
     g.configure(bg=GHOST_KEY)
-    g.attributes("-transparentcolor", GHOST_KEY)
     c = tk.Canvas(g, width=GHOST, height=GHOST, bg=GHOST_KEY, highlightthickness=0)
     c.pack()
     g._ring = c.create_oval(3, 3, GHOST - 3, GHOST - 3, outline="#ff8c1a", width=3)
@@ -302,10 +234,8 @@ def _make_ghost(tk, root):
     m = work_monitor()
     g.geometry(f"+{m['left'] + m['width'] // 2}+{m['top'] + m['height'] // 2}")
     g.update_idletasks()
-    g.attributes("-alpha", 0.0)               # hidden until the first action
-    hwnd = _root_hwnd(g)
-    ex = user32.GetWindowLongPtrW(hwnd, -20)
-    user32.SetWindowLongPtrW(hwnd, -20, ex | 0x80000 | 0x20 | 0x80 | 0x8000000)
+    native.style_ghost(g, GHOST_KEY, GHOST)
+    native.show(g, False)                     # hidden until the first action
     return g
 
 
@@ -313,7 +243,7 @@ def _glide(root, g, x: int, y: int, click: bool) -> None:
     """Move the ghost to (x, y) over ~200 ms, then pulse if it is a click."""
     tx, ty = x - GHOST // 2, y - GHOST // 2
     sx, sy = g._xy or (tx, ty)
-    g.attributes("-alpha", 1.0)
+    native.show(g, True)
     steps = 8
 
     def step(i: int) -> None:
@@ -378,14 +308,13 @@ def _show_confirm(tk, root, question: str, done: threading.Event, result: dict) 
              justify="left").pack(anchor="w", pady=(4, 12))
     row = tk.Frame(win, bg="#202020")
     row.pack(anchor="e")
-    hooks = []
+    gate = native.PhysicalGate()
 
     def finish(allowed: bool) -> None:
-        if done.is_set():
+        if done.is_set() or (allowed and not gate.accept()):
             return
         result["allowed"] = allowed
-        for h in hooks:
-            user32.UnhookWindowsHookEx(h)
+        gate.stop()
         win.destroy()
         done.set()
 
@@ -400,11 +329,8 @@ def _show_confirm(tk, root, question: str, done: threading.Event, result: dict) 
     win.update()
     b = buttons["Allow"]  # screen centre of Allow, for the live test's synthetic-click check
     result["allow_xy"] = (b.winfo_rootx() + b.winfo_width() // 2, b.winfo_rooty() + b.winfo_height() // 2)
-    _hide_from_capture(win, click_through=False)
-    hmod = kernel32.GetModuleHandleW(None)
-    hooks.extend(h for h in (user32.SetWindowsHookExW(14, _mouse_hook, hmod, 0),
-                             user32.SetWindowsHookExW(13, _key_hook, hmod, 0)) if h)
-    if len(hooks) != 2:              # without both hooks the click cannot be proven physical: deny
+    native.style_dialog(win)
+    if not gate.start():             # the click cannot be proven physical: deny
         finish(False)
         return
     root.after(int(CONFIRM_TIMEOUT_S * 1000), lambda: finish(False))

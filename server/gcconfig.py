@@ -2,7 +2,8 @@
 
 Order: a non-empty LOCAL_SCREEN_* environment variable wins (scripts, the office VM), then the settings file,
 then the default. The file is re-read when it changes, so most settings apply to the next action without a
-restart. Location: %APPDATA%\\ground-control\\settings.json (LOCAL_SCREEN_SETTINGS overrides).
+restart. Location: %APPDATA%\\ground-control\\settings.json (Linux:
+~/.config/ground-control/settings.json; LOCAL_SCREEN_SETTINGS overrides).
 """
 import json
 import os
@@ -31,7 +32,8 @@ def path() -> str:
     custom = os.environ.get("LOCAL_SCREEN_SETTINGS", "")
     if custom:
         return custom
-    base = os.environ.get("APPDATA") or os.path.expanduser("~")
+    base = os.environ.get("APPDATA") or os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser(
+        "~" if os.name == "nt" else "~/.config")
     return os.path.join(base, "ground-control", "settings.json")
 
 
