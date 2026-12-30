@@ -41,6 +41,38 @@ All of these run in the server, outside the model. Nothing Claude sends can turn
 
 Full details: [docs/safety.md](docs/safety.md).
 
+## Ground Control vs Opensky vs OpenAI Skydive
+
+All three let an AI use your computer. The main difference is who does the driving: Ground Control is a tool for **Claude Code** and other MCP clients, while Opensky and Skydive are apps you talk to.
+
+| | Ground Control | [Opensky](https://github.com/saadkamal/opensky) | [OpenAI Skydive](https://openai.com/index/meet-skydive/) |
+|---|---|---|---|
+| **What it is** | MCP server and Claude Code plugin | Standalone desktop app, with a command line | Part of the ChatGPT desktop app |
+| **Best for** | Giving Claude Code hands on Windows apps | A voice assistant on any desktop | ChatGPT Pro and Business Premium users |
+| **Windows** | Yes, 10 and 11 | Yes | Yes, since December 18, 2026 |
+| **macOS** | No | Yes, Apple Silicon | Yes, macOS 26 or later |
+| **Linux** | No | Yes, x64 | Not listed |
+| **Open source** | Yes, MIT | Yes, MIT | No source published |
+| **Install** | Python, Git and a setup script | Signed installer on Windows and Mac | ChatGPT desktop app |
+| **AI that plans** | Claude Code; also tried with OpenCode and a local Qwen model | ChatGPT login, API keys, Gemini Live or a local model | OpenAI models |
+| **What the AI receives** | Text from the screen by default; screenshots are opt-in | Text and a screenshot, or live video; nothing leaves the PC with the local model | Live video of the desktop, and your voice |
+| **How it finds a button** | Windows UI Automation first, a local vision model second | The system's accessibility tools, and screenshots | Live video |
+| **Your mouse while it works** | Stays yours for direct actions; other steps wait for a short gap | Stays yours for direct actions; other clicks borrow it briefly | Moving it takes over from Skydive |
+| **More than one screen** | You must pin one, and it stays there | Follows your active window, or pin one | Sees the entire desktop |
+| **Buy, send, delete** | Refuses buttons with those names | Asks first by default | Asks before some actions, such as sending |
+| **Downloads and programs** | Refuses file downloads in the browser and opening programs | Asks before installing or running a command | Not stated |
+| **Repeat a job without the AI** | Yes, saved jobs (experimental) | Yes, saved workflows | Not stated |
+| **Separate PC for the agent** | Yes, optional Hyper-V office VM | Not listed | Not stated |
+| **Voice** | Push-to-talk dictation, on your PC (new, lightly tested) | Built in, on your PC by default | Built in, live |
+
+**Which one should you pick?**
+
+- **Ground Control:** you already work in Claude Code on Windows, you want the AI to get text instead of pictures, and you want fixed limits on what it can click.
+- **Opensky:** you want a ready-made app, voice first, or you use a Mac or Linux.
+- **Skydive:** you have ChatGPT Pro or Business Premium and want live voice and screen video.
+
+*Checked on December 30, 2026 from each project's own pages: [Opensky README](https://github.com/saadkamal/opensky#readme) (version 0.9.21) and [security notes](https://github.com/saadkamal/opensky/blob/main/SECURITY.md), and [OpenAI's Skydive guide](https://learn.chatgpt.com/docs/features/skydive). We did not run a head-to-head test. All three change quickly; if something is wrong, please open an issue.*
+
 ## Quick start
 
 You need Windows 10 or 11 and [Claude Code](https://code.claude.com/docs/en/setup), signed in. No GPU and no local model are needed to start.
